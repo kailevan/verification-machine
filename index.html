@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verification Machine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=29">
+</head>
+<body>
+  <main class="screen" id="screen">
+    <video id="cam" playsinline muted></video>
+
+    <!-- SYSTEM look: early-2000s Windows face-matching program (moodboard ref), FR/EN labels -->
+    <div class="win" aria-hidden="true">
+      <div class="win-title"><span>Vérification d’identité — Identity Verification 2.1</span><i>_</i><i>□</i><i>×</i></div>
+      <div class="win-menu"><span><u>F</u>ichier</span><span><u>É</u>dition</span><span><u>A</u>ffichage</span><span><u>O</u>utils</span><span>A<u>i</u>de</span></div>
+      <div class="win-instr"><span>Instruction :</span><b></b></div>
+      <fieldset class="grp grp-cam"><legend>Image capturée / Captured image</legend><div class="cam-cap"><span>CAM 01</span><span>640 × 480</span><span>15 i/s</span></div></fieldset>
+      <fieldset class="grp grp-info"><legend>Mesures / Readings</legend>
+        <div id="jbars"></div>
+        <label class="res">Résultat / Result<b id="jv-res">EN COURS / PENDING</b></label>
+      </fieldset>
+      <fieldset class="grp grp-res"><legend>Comparaison / Matches</legend>
+        <div class="slot first"><div class="ph"><img id="mimg0" alt="" hidden><em>—</em></div><span>1.</span><b class="fld" id="mid0"></b></div>
+        <div class="slot"><div class="ph"><img id="mimg1" alt="" hidden><em>—</em></div><span>2.</span><b class="fld" id="mid1"></b></div>
+        <div class="slot"><div class="ph"><img id="mimg2" alt="" hidden><em>—</em></div><span>3.</span><b class="fld" id="mid2"></b></div>
+      </fieldset>
+      <div class="win-status"></div>
+    </div>
+
+    <!-- DARK / GREEN terminal chrome: camera frame + key legend -->
+    <div class="tframe" aria-hidden="true"><span>CAPTURE 01</span></div>
+    <footer class="fkeys" aria-hidden="true"><span><b>ENTER</b> CONFIRM</span><span><b>R</b> RESTART</span><span><b>L</b> LOOK</span><span><b>H</b> MENU</span></footer>
+    <canvas id="stage"></canvas>
+
+    <header class="top">
+      <span>IDENTITY VERIFICATION UNIT</span>
+      <span id="subject">SUBJECT —</span>
+      <span id="clock">00:00:00</span>
+    </header>
+
+    <aside class="readout" id="readout"></aside>
+
+    <section class="prompt">
+      <p id="line1"></p>
+      <p id="line2" class="dim"></p>
+      <p id="typed" class="typed"></p>
+    </section>
+
+    <div class="flash" id="flash"><div class="dlg"><div class="prev" id="flashPrev"></div><p id="flash1"></p><p id="flash2"></p></div></div>
+    <canvas class="grain" id="grain" hidden></canvas>
+
+    <div class="receipt" id="receipt" hidden></div>
+
+    <!-- start screen for the looks (pinterest ref: head silhouette, corner crosses, counter) -->
+    <!-- start screen: art is drawn by js (variants: head, oval, faces, boot, eye, splash) -->
+    <section class="intro" id="intro">
+      <div class="art" id="introArt"></div>
+      <button class="start" id="start">PRESS TO BEGIN VERIFICATION</button>
+    </section>
+
+    <div class="crt" aria-hidden="true"></div>
+  </main>
+
+  <!-- look switcher, outside the screen (H hides it) -->
+  <nav class="switch" id="switch" aria-label="Look">
+    <a href="?look=dark" data-l="dark">DARK</a>
+    <a href="?look=light" data-l="light">LIGHT</a>
+    <span class="sw-h">P = PRINT</span>
+  </nav>
+
+  <input id="nameInput" autocomplete="off" spellcheck="false" aria-label="Name">
+
+  <script type="module" src="js/main.js?v=29"></script>
+</body>
+</html>

@@ -1,0 +1,1087 @@
+// Verification Machine: look-and-feel prototype.
+// Webcam -> MediaPipe Face Landmarker (478 points + 52 face movements) -> drawn as data on a 4:3 "CRT".
+// Key: R = restart.
+
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import { createIntro } from "./intro.js";
+import { createSound } from "./sound.js";
+import { createGrain } from "./grain.js";
+
+const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+const $ = (id) => document.getElementById(id);
+const screenEl = $("screen");
+const video = $("cam");
+const canvas = $("stage");
+const ctx = canvas.getContext("2d");
+const line1 = $("line1"), line2 = $("line2"), typedEl = $("typed");
+const readout = $("readout");
+const nameInput = $("nameInput");
+
+const INK = "230,236,228";
+
+// ---------- looks: ?look=current | dark | light | green  (key L cycles) ----------
+const LOOK_ORDER = ["current", "dark", "light", "green", "system"];
+const PARAMS = new URLSearchParams(location.search);
+const wantedLook = PARAMS.get("look") === "japan" ? "system" : PARAMS.get("look");   // old links keep working
+const LOOK = LOOK_ORDER.includes(wantedLook) ? wantedLook : "light";   // only DARK and LIGHT are offered now (the others still open by URL)
+
+// start screens (built from the Codex sketches in visuals/start_screens), one default per look
+const INTROS = ["seq", "head", "oval", "faces", "boot", "eye", "splash"];
+const INTRO_DEFAULT = { light: "seq", dark: "seq", green: "seq", system: "seq" };   // seq = the watching-eye opening sequence
+const DEBUG = PARAMS.get("debug") === "1";
+const INTRO = INTROS.includes(PARAMS.get("intro")) ? PARAMS.get("intro") : INTRO_DEFAULT[LOOK] || "head";
+
+// receipt printer: 80 mm roll by default (?paper=58 for 58 mm), prints by itself at the end (?print=0 to stop)
+const PAPER = PARAMS.get("paper") === "58" ? 58 : 80;
+// auto-print only on the installation Mac (localhost); on the public link the receipt just shows on screen
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+const AUTO_PRINT = PARAMS.get("print") === "1" || (LOCAL && PARAMS.get("print") !== "0");
+document.documentElement.style.setProperty("--paper", PAPER === 58 ? "48mm" : "72mm");
+if (LOOK !== "current") document.body.dataset.look = LOOK;   // the old demo stays untouched
+document.querySelector(`#switch [data-l="${LOOK}"]`)?.classList.add("on");
+document.querySelectorAll("#switch [data-i]").forEach((a) => {
+  a.href = `?look=${LOOK === "current" ? "light" : LOOK}&intro=${a.dataset.i}`;
+  if (LOOK !== "current" && a.dataset.i === INTRO) a.classList.add("on");
+});
+
+const LOOKS = {
+  // green phosphor: camera turned green monochrome, glowing numbered points
+  dark: {
+    bg: "#000",
+    ink: "150,255,150",
+    numInk: "#031a06",
+    cam: "grayscale(1) contrast(1.3) brightness(0.8)",
+    tint: "rgb(150,255,150)",
+    dim: 0.3,
+    grain: 0.12,
+    glow: true,
+    split: false,
+  },
+  // black & white photo, white numbered points, text in black bands
+  light: {
+    bg: "#0b0b0b",
+    ink: "11,11,11",
+    numInk: "#0b0b0b",
+    cam: "grayscale(1) contrast(1.4) brightness(1.04)",
+    tint: null,
+    dim: 0,
+    grain: 0.05,
+    glow: false,
+    split: false,
+  },
+  // green room: the whole screen is lit green and lights the room, dark text and points
+  green: {
+    bg: "rgb(120,250,120)",
+    ink: "6,40,10",
+    numInk: "rgb(120,250,120)",
+    cam: "grayscale(1) contrast(1.15) brightness(1.2)",
+    tint: "rgb(120,250,120)",
+    lift: "rgb(24,84,30)",
+    dim: 0,
+    grain: 0.08,
+    glow: false,
+    split: false,
+  },
+  // 2000s office face-matching software: colour low-res webcam, red/blue boxes, X on the eyes
+  system: { bg: "#d4d0c8", ink: "0,0,0", numInk: "#000", cam: "none", tint: null, dim: 0, grain: 0, glow: false, split: false },
+};
+const L = LOOKS[LOOK] || null;
+// machine sounds for the new looks, the whole way through (hum, typing, verdict tones, shutter)
+const sound = L ? createSound() : null;
+// TV grain on every text-only screen, in the look's ink colour
+const GRAIN_INK = { dark: [150, 255, 150], light: [11, 11, 11], green: [6, 43, 10], system: [0, 0, 0] };
+const grain = L ? createGrain($("grain"), GRAIN_INK[LOOK], LOOK === "system" ? 0.14 : 0.26) : null;
+grain?.show();   // the noise stays on the whole time, over the full screen
+
+// 16 points, numbered 0-15 like the moodboard (forehead, brows, eyes, cheeks, nose, mouth, jaw, chin)
+const DOTS = [10, 109, 338, 105, 55, 285, 334, 33, 263, 234, 454, 1, 132, 361, 13, 152];
+const HL = { eyes: [7, 8], mouth: [14], sad: [4, 5, 14] };
+const subjectNo = String(Math.floor(1000 + Math.random() * 9000));
+$("subject").textContent = `SUBJECT ${subjectNo}`;
+
+let landmarker = null;
+let face = null;          // latest landmarks (normalized)
+let shapes = {};          // latest blendshape scores by name
+let highlight = null;     // "eyes" | "mouth" | null: which label to emphasise
+let frame = 0;
+let view = null;          // smoothed lock-on transform
+
+// ---------- tiny async helpers for the test script ----------
+const waiters = [];
+const until = (pred) => new Promise((resolve) => waiters.push({ pred, resolve }));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// every text types at the same speed as the boot lines of the opening sequence
+const TYPE_MS = 14, LINE_MS = 120;
+// time to read and to understand: how long text screens stay, and the shortest any round may last
+const HOLD = { instruction: 2400, feedback: 2600 };
+const MIN_ROUND = { still: 6000, blink: 6000, smile: 5000 };
+const atLeast = (ms, ...waits) => Promise.all([sleep(ms), ...waits]);
+let sayToken = 0;
+function caretOn(el) {
+  document.querySelectorAll(".cur").forEach((e) => e.classList.remove("cur"));
+  if (el) el.classList.add("cur");
+}
+async function typeTo(el, text, token, ms) {
+  for (const ch of text) {
+    if (token !== sayToken) return false;
+    el.textContent += ch;
+    if (ch !== " " && ch !== ".") sound?.tick();
+    await sleep(ms);
+  }
+  return true;
+}
+
+async function say(a, b = "") {
+  const token = ++sayToken;
+  line1.textContent = "";
+  line2.textContent = "";
+  if (L) {
+    caretOn(line1);
+    if (!(await typeTo(line1, a, token, TYPE_MS))) return;
+    if (b) { await sleep(LINE_MS); caretOn(line2); await typeTo(line2, b, token, TYPE_MS); }
+    return;
+  }
+  for (const ch of a) {
+    if (token !== sayToken) return;
+    line1.textContent += ch;
+    await sleep(28);
+  }
+  line2.textContent = b;
+}
+
+// verdicts: in the minimal looks they take over the whole screen (moodboard 2, inverted)
+// text-only screens: the camera disappears, the line types out alone
+// append = keep the previous lines above (dimmed) and continue under them, like a terminal log
+async function terminal(a, b = "", append = false) {
+  const token = ++sayToken;
+  const f1 = $("flash1"), f2 = $("flash2"), prev = $("flashPrev");
+  if (append && $("flash").classList.contains("on") && LOOK !== "system") {
+    for (const el of [f1, f2]) {
+      if (!el.textContent) continue;
+      const p = document.createElement("p");
+      p.className = el === f1 ? "pl1" : "pl2";
+      p.textContent = el.textContent;
+      prev.append(p);
+    }
+    prev.append(Object.assign(document.createElement("p"), { className: "gap", innerHTML: "&nbsp;" }));
+    while (prev.children.length > 6) prev.firstChild.remove();   // keep the last two blocks
+  } else prev.replaceChildren();
+  line1.textContent = "";
+  line2.textContent = "";
+  f1.textContent = "";
+  f2.textContent = "";
+  $("flash").classList.add("on");
+  grain?.show();
+  caretOn(f1);
+  if (!(await typeTo(f1, a, token, TYPE_MS))) return;
+  if (b) { await sleep(LINE_MS); caretOn(f2); await typeTo(f2, b, token, TYPE_MS); }
+}
+function terminalOff() {
+  $("flash").classList.remove("on");
+  $("flashPrev").replaceChildren();
+  caretOn(null);
+}
+// instructions: first alone on a text screen, then cut to the face with the line kept small at the top
+async function instruct(a, b = "") {
+  if (!L) return say(a, b);
+  await terminal(a, b, true);
+  await sleep(HOLD.instruction);
+  terminalOff();
+  ++sayToken;
+  line1.textContent = a;
+  line2.textContent = b;
+  caretOn(b ? line2 : line1);
+}
+// positive feedback: a text screen like the verdicts, with a soft blip instead of the low tones
+async function notice(a, b = "") {
+  if (!L) return say(a, b);
+  sound?.blip();
+  await terminal(a, b, true);
+  await sleep(HOLD.feedback);   // stays on: the next instruction continues on the same screen
+}
+async function verdict(a, b = "") {
+  sound?.deny();
+  if (!L) return say(a, b);
+  await terminal(a, b, true);
+  await sleep(HOLD.feedback);   // stays on: what comes next continues on the same screen
+}
+
+// ---------- measurements ----------
+const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+function eyeOpen(up, low, a, b) {
+  return clamp01((dist(face[up], face[low]) / dist(face[a], face[b])) * 2.6);
+}
+
+const noseHist = [];
+function stability() {
+  if (!face) return 0;
+  const n = face[1];
+  noseHist.push({ x: n.x, y: n.y });
+  if (noseHist.length > 20) noseHist.shift();
+  let move = 0;
+  for (let i = 1; i < noseHist.length; i++) move += dist(noseHist[i], noseHist[i - 1]);
+  move /= Math.max(1, noseHist.length - 1);
+  const w = dist(face[234], face[454]) || 0.3;
+  return clamp01(1 - (move / w) * 40);
+}
+
+const s = (k) => shapes[k] || 0;
+const blink = () => (s("eyeBlinkLeft") + s("eyeBlinkRight")) / 2;
+const smile = () => (s("mouthSmileLeft") + s("mouthSmileRight")) / 2;
+const frown = () => (s("mouthFrownLeft") + s("mouthFrownRight")) / 2;
+const sadness = () => clamp01(frown() * 1.6 + s("browInnerUp") * 0.9 + s("mouthPressLeft") * 0.3);
+
+let stab = 0;
+
+// ---------- drawing: normal camera, slightly grainy and washed out ----------
+const CAM_FILTER = "saturate(0.22) contrast(1.08) brightness(0.92)";
+const GRAIN = 0.16;        // 0 = clean, 0.3 = heavy
+
+let W = 0, H = 0, u = 1;   // canvas size in device pixels, u = one design unit
+function fit() {
+  const dpr = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  W = canvas.width = Math.round(r.width * dpr);
+  H = canvas.height = Math.round(r.height * dpr);
+  u = (screenEl.getBoundingClientRect().height * dpr) / 600;   // one unit = 1/600 of the screen, not of the canvas
+}
+window.addEventListener("resize", fit);
+
+// a few frames of random noise, re-used with random offsets = moving film grain
+const grainTiles = Array.from({ length: 4 }, () => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  const img = g.createImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.random() * 255;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+});
+
+// camera framing: gently zooms in and follows the face, shared by video and dots
+function updateView() {
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  const RW = L && L.split ? W / 2 : W;   // width of the camera area
+  const cover = Math.max(RW / vw, H / vh);
+  let target = { sc: cover, cx: vw / 2, cy: vh / 2, tx: RW / 2, ty: H / 2 };
+  if (face && LOOK !== "system") {
+    let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity;
+    for (const p of face) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    target = {
+      sc: Math.max(cover, (H * (L ? 0.46 : 0.5)) / Math.max(1, (y1 - y0) * vh)),
+      cx: ((x0 + x1) / 2) * vw,
+      cy: ((y0 + y1) / 2) * vh,
+      tx: L ? RW * 0.5 : W * 0.42,
+      ty: H * 0.5,
+    };
+  }
+  // keep the camera image covering the whole screen (no black edges when zoomed)
+  const sc = target.sc;
+  target.cx = Math.min(Math.max(target.cx, (RW - target.tx) / sc), vw - target.tx / sc);
+  target.cy = Math.min(Math.max(target.cy, target.ty / sc), vh - (H - target.ty) / sc);
+  if (!view) view = { ...target };
+  for (const k in target) view[k] += (target[k] - view[k]) * 0.08;
+}
+
+// landmark (normalised) -> screen pixel, mirrored like a mirror
+function proj(p) {
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  return { x: view.tx - (p.x * vw - view.cx) * view.sc, y: view.ty + (p.y * vh - view.cy) * view.sc };
+}
+
+function drawCamera() {
+  ctx.save();
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+  ctx.filter = CAM_FILTER;
+  ctx.setTransform(-view.sc, 0, 0, view.sc, view.tx + view.cx * view.sc, view.ty - view.cy * view.sc);
+  ctx.drawImage(video, 0, 0);
+  ctx.restore();
+
+  // grain
+  const tile = grainTiles[frame % grainTiles.length];
+  ctx.save();
+  ctx.globalAlpha = GRAIN;
+  ctx.globalCompositeOperation = "overlay";
+  const ox = Math.random() * 256, oy = Math.random() * 256;
+  const sz = 256 * Math.max(1, u * 0.8);
+  for (let y = -oy; y < H; y += sz) for (let x = -ox; x < W; x += sz) ctx.drawImage(tile, x, y, sz, sz);
+  ctx.restore();
+
+  // slight darkening so the dots read on top
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawConnections(P, conns, alpha, width) {
+  ctx.strokeStyle = `rgba(${INK},${alpha})`;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  for (const c of conns) {
+    const a = P[c.start], b = P[c.end];
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+}
+
+// small text on a black tag so it reads over the camera image
+function label(text, x, y, align, strong) {
+  ctx.font = `500 ${10.5 * u}px "IBM Plex Mono", monospace`;
+  const w = ctx.measureText(text).width;
+  const left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+  const padX = 4 * u, h = 15 * u;
+  ctx.fillStyle = strong ? `rgb(${INK})` : "rgba(0,0,0,0.85)";
+  ctx.fillRect(left - padX, y - h + 4 * u, w + padX * 2, h);
+  ctx.fillStyle = strong ? "#000" : `rgb(${INK})`;
+  ctx.textAlign = "left";
+  ctx.fillText(text, left, y);
+}
+
+// ---------- minimal looks: camera + 16 numbered points ----------
+function drawCameraLook() {
+  const RW = L.split ? W / 2 : W;
+  ctx.save();
+  ctx.fillStyle = L.bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.beginPath();
+  ctx.rect(0, 0, RW, H);
+  ctx.clip();
+  ctx.filter = L.cam;
+  ctx.setTransform(-view.sc, 0, 0, view.sc, view.tx + view.cx * view.sc, view.ty - view.cy * view.sc);
+  ctx.drawImage(video, 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.filter = "none";
+  if (L.tint) {
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = L.tint;
+    ctx.fillRect(0, 0, RW, H);
+    ctx.globalCompositeOperation = "source-over";
+  }
+  if (L.lift) {                 // lift the blacks so the screen stays green and bright
+    ctx.globalCompositeOperation = "lighten";
+    ctx.fillStyle = L.lift;
+    ctx.fillRect(0, 0, RW, H);
+    ctx.globalCompositeOperation = "source-over";
+  }
+  if (L.dim) {
+    ctx.fillStyle = `rgba(0,0,0,${L.dim})`;
+    ctx.fillRect(0, 0, RW, H);
+  }
+  const tile = grainTiles[frame % grainTiles.length];
+  ctx.globalAlpha = L.grain;
+  ctx.globalCompositeOperation = "overlay";
+  const ox = Math.random() * 256, oy = Math.random() * 256;
+  const sz = 256 * Math.max(1, u * 0.8);
+  for (let y = -oy; y < H; y += sz) for (let x = -ox; x < RW; x += sz) ctx.drawImage(tile, x, y, sz, sz);
+  ctx.restore();
+}
+
+let smooth = null;   // smoothed screen positions of the 16 points
+function numberedDot(x, y, n, hot) {
+  const r = (hot ? 9.5 : 7.5) * u;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (LOOK === "light") {              // light: white disc, black number (moodboard 5)
+    ctx.fillStyle = hot ? "#0b0b0b" : "#fff";
+    ctx.fill();
+    ctx.fillStyle = hot ? "#fff" : L.numInk;
+  } else {                             // dark: phosphor disc, dark number
+    ctx.fillStyle = `rgb(${L.ink})`;
+    ctx.fill();
+    if (hot) { ctx.lineWidth = 1 * u; ctx.strokeStyle = `rgb(${L.ink})`; ctx.beginPath(); ctx.arc(x, y, r + 4 * u, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = L.numInk;
+  }
+  ctx.shadowBlur = 0;
+  const lt = LOOK === "light";
+  ctx.font = `${lt ? 600 : 500} ${(lt ? 8 : 9) * u}px ${lt ? '"Helvetica Neue", Helvetica, Arial, sans-serif' : '"IBM Plex Mono", monospace'}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(n), x, y + 0.5 * u);
+}
+
+function hotValue() {
+  if (highlight === "eyes") return (eyeOpen(159, 145, 33, 133) + eyeOpen(386, 374, 362, 263)) / 2;
+  if (highlight === "mouth") return smile();
+  if (highlight === "sad") return sadness();
+  return null;
+}
+
+// ---------- SYSTEM: soft colour webcam + red head box, navy eye box, green/yellow X ----------
+const lowres = document.createElement("canvas");
+let jbox = null;
+function drawSystem() {
+  const lw = 240, lh = Math.max(1, Math.round((240 * H) / W));
+  if (lowres.width !== lw || lowres.height !== lh) { lowres.width = lw; lowres.height = lh; }
+  const g = lowres.getContext("2d");
+  const k = lw / W;
+  g.save();
+  g.filter = "saturate(0.72) contrast(0.92) brightness(1.06)";
+  g.setTransform(-view.sc * k, 0, 0, view.sc * k, (view.tx + view.cx * view.sc) * k, (view.ty - view.cy * view.sc) * k);
+  g.drawImage(video, 0, 0);
+  g.restore();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(lowres, 0, 0, W, H);
+  ctx.fillStyle = "rgba(40,95,110,0.07)";       // cool office fluorescent cast
+  ctx.fillRect(0, 0, W, H);
+  if (!face) { jbox = null; return; }
+
+  const P = (i) => proj(face[i]);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of face) { const p = proj(q); x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const fw = x1 - x0, fh = y1 - y0;
+  const e1 = P(33), e2 = P(263);
+  const ex0 = Math.min(e1.x, e2.x), ex1 = Math.max(e1.x, e2.x), ed = ex1 - ex0;
+  const t = {
+    ox0: x0 - fw * 0.1, ox1: x1 + fw * 0.1, oy0: y0 - fh * 0.16, oy1: y1 + fh * 0.02,
+    ix0: ex0 - ed * 0.2, ix1: ex1 + ed * 0.2, iy0: Math.min(P(105).y, P(334).y) - ed * 0.14, iy1: P(17).y + ed * 0.12,
+  };
+  if (!jbox) jbox = { ...t };
+  for (const key in t) jbox[key] += (t[key] - jbox[key]) * 0.35;
+
+  const lw2 = Math.max(2, 2.2 * u);
+  ctx.lineWidth = lw2;
+  ctx.strokeStyle = "#b5161c";
+  ctx.strokeRect(jbox.ox0, jbox.oy0, jbox.ox1 - jbox.ox0, jbox.oy1 - jbox.oy0);
+  ctx.strokeStyle = "#1a2580";
+  ctx.strokeRect(jbox.ix0, jbox.iy0, jbox.ix1 - jbox.ix0, jbox.iy1 - jbox.iy0);
+
+  // X on each eye: thick green on the left one, thin yellow on the right one
+  const eyes = [P(468), P(473)].sort((a, b) => a.x - b.x);
+  const big = highlight === "eyes" ? 1.5 : 1;
+  const cross = (p, r, w, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x + r, p.y + r);
+    ctx.moveTo(p.x + r, p.y - r); ctx.lineTo(p.x - r, p.y + r);
+    ctx.stroke();
+  };
+  cross(eyes[0], ed * 0.09 * big, Math.max(3, ed * 0.05), "#1f9a2c");
+  cross(eyes[1], ed * 0.09 * big, Math.max(2, ed * 0.022), "#f2d21b");
+  ctx.lineCap = "butt";
+
+  // during the mouth tests: a small navy bracket box on the mouth
+  if (highlight === "mouth" || highlight === "sad") {
+    const a = P(61), b = P(291), m0 = P(0), m1 = P(17);
+    const mx0 = Math.min(a.x, b.x) - ed * 0.08, mx1 = Math.max(a.x, b.x) + ed * 0.08;
+    ctx.strokeStyle = "#1a2580"; ctx.lineWidth = Math.max(1.5, 1.4 * u);
+    ctx.setLineDash([4 * u, 3 * u]);
+    ctx.strokeRect(mx0, m0.y - ed * 0.06, mx1 - mx0, m1.y - m0.y + ed * 0.1);
+    ctx.setLineDash([]);
+  }
+}
+
+// ---------- past subjects: the "match results" are the people who sat here before ----------
+const STORE = "vm_subjects";
+function loadSubjects() {
+  try { return JSON.parse(localStorage.getItem(STORE) || "[]"); } catch { return []; }
+}
+function saveSubject() {
+  try {
+    if (!face || !video.videoWidth) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (const p of face) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const fw = (x1 - x0) * vw, fh = (y1 - y0) * vh;
+    const cw = fw * 2.9, ch = cw * 0.8;                       // landscape bust, like an ID photo
+    const sx = ((x0 + x1) / 2) * vw - cw / 2, sy = y0 * vh - fh * 0.45;
+    const c = document.createElement("canvas");
+    c.width = 200; c.height = 160;
+    const g = c.getContext("2d");
+    g.translate(200, 0); g.scale(-1, 1);
+    g.filter = "saturate(0.75)";
+    g.drawImage(video, sx, sy, cw, ch, 0, 0, 200, 160);
+    const list = loadSubjects();
+    list.unshift({ id: subjectNo, img: c.toDataURL("image/jpeg", 0.7) });
+    localStorage.setItem(STORE, JSON.stringify(list.slice(0, 9)));
+  } catch { /* storage full or blocked: skip */ }
+}
+function fillMatches(list) {
+  for (let i = 0; i < 3; i++) {
+    const m = list[i], img = $(`mimg${i}`);
+    if (!img) return;
+    $(`mid${i}`).textContent = m ? m.id.padStart(8, "0") : "";
+    if (m) { img.src = m.img; img.hidden = false; } else img.hidden = true;
+  }
+}
+const shuffled = (a) => a.map((v) => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+async function searchMatches() {
+  const all = loadSubjects();
+  if (!all.length) { fillMatches([]); return; }
+  const t0 = performance.now();
+  while (performance.now() - t0 < 1800) { fillMatches(shuffled(all)); await sleep(110); }
+  fillMatches(shuffled(all));
+}
+
+function drawLook() {
+  if (LOOK === "system") return drawSystem();
+  drawCameraLook();
+  if (!face) { smooth = null; return; }
+  const pts = DOTS.map((i) => proj(face[i]));
+  if (!smooth) smooth = pts.map((p) => ({ ...p }));
+  else smooth.forEach((s, i) => { s.x += (pts[i].x - s.x) * 0.45; s.y += (pts[i].y - s.y) * 0.45; });
+
+  const hot = HL[highlight] || [];
+  const RW = L.split ? W / 2 : W;
+
+  ctx.save();
+  if (L.glow) { ctx.shadowColor = `rgba(${L.ink},0.7)`; }
+  // points on the face
+  smooth.forEach((p, n) => {
+    if (L.glow) ctx.shadowBlur = 10 * u;
+    numberedDot(p.x, p.y, n, hot.includes(n));
+  });
+
+  // light: the same points, without the face, on the right half
+  if (L.split) {
+    ctx.fillStyle = `rgb(${L.ink})`;
+    smooth.forEach((p, n) => {
+      ctx.beginPath();
+      ctx.arc(p.x + RW, p.y, (hot.includes(n) ? 11 : 8) * u, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // one value next to the points being tested
+  const v = hotValue();
+  if (v !== null && hot.length) {
+    const p = hot.map((i) => smooth[i]).reduce((a, b) => (b.x > a.x ? b : a));   // rightmost tested point
+    const x = (L.split ? p.x + RW : p.x) + 18 * u;
+    ctx.shadowBlur = L.glow ? 8 * u : 0;
+    ctx.fillStyle = `rgb(${L.ink})`;
+    ctx.font = LOOK === "light" ? `500 ${12 * u}px "Helvetica Neue", Helvetica, Arial, sans-serif` : `${20 * u}px "VT323", monospace`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(v.toFixed(2), x, p.y);
+  }
+  ctx.restore();
+}
+
+function draw() {
+  if (!W) fit();
+  updateView();
+  if (L) return drawLook();
+  drawCamera();
+  if (!face) return;
+  const P = face.map(proj);
+
+  // mesh + contours
+  drawConnections(P, FaceLandmarker.FACE_LANDMARKS_TESSELATION, 0.12, 0.6 * u);
+  for (const set of [
+    FaceLandmarker.FACE_LANDMARKS_FACE_OVAL,
+    FaceLandmarker.FACE_LANDMARKS_LIPS,
+    FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,
+    FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
+    FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,
+    FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW,
+  ]) drawConnections(P, set, 0.5, 0.8 * u);
+
+  // the 478 points
+  ctx.fillStyle = `rgba(${INK},0.95)`;
+  const r = 1.4 * u;
+  for (const p of P) ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r);
+
+  ctx.lineWidth = 1 * u;
+  ctx.strokeStyle = `rgba(${INK},0.9)`;
+
+  // bounding frame with corner ticks
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of P) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  const pad = 18 * u, t = 14 * u;
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  ctx.beginPath();
+  for (const [cx, cy, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+    ctx.moveTo(cx + dx * t, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * t);
+  }
+  ctx.stroke();
+  label(`SUBJECT ${subjectNo}`, x0, y0 - 8 * u, "left");
+  label(`STABILITY ${stab.toFixed(2)}`, x1, y0 - 8 * u, "right");
+
+  // eye reticles
+  const eyes = [
+    { c: P[468], open: eyeOpen(159, 145, 33, 133) },
+    { c: P[473], open: eyeOpen(386, 374, 362, 263) },
+  ].sort((a, b) => a.c.x - b.c.x);
+  eyes.forEach((e, i) => {
+    const side = i === 0 ? -1 : 1;
+    const rr = 11 * u;
+    ctx.beginPath();
+    ctx.arc(e.c.x, e.c.y, rr, 0, Math.PI * 2);
+    const lx = e.c.x + side * 60 * u;
+    ctx.moveTo(e.c.x + side * rr, e.c.y);
+    ctx.lineTo(lx, e.c.y - 24 * u);
+    ctx.stroke();
+    label(`${side < 0 ? "R" : "L"}.EYE ${e.open.toFixed(2)}`, lx + side * 5 * u, e.c.y - 22 * u, side < 0 ? "right" : "left", highlight === "eyes");
+  });
+
+  // mouth brackets
+  const a = P[61], b = P[291], mid = P[14];
+  const [lm, rm] = a.x < b.x ? [a, b] : [b, a];
+  const bh = 9 * u;
+  ctx.beginPath();
+  ctx.moveTo(lm.x - 4 * u, lm.y - bh); ctx.lineTo(lm.x - 10 * u, lm.y - bh); ctx.lineTo(lm.x - 10 * u, lm.y + bh); ctx.lineTo(lm.x - 4 * u, lm.y + bh);
+  ctx.moveTo(rm.x + 4 * u, rm.y - bh); ctx.lineTo(rm.x + 10 * u, rm.y - bh); ctx.lineTo(rm.x + 10 * u, rm.y + bh); ctx.lineTo(rm.x + 4 * u, rm.y + bh);
+  ctx.moveTo(mid.x, mid.y + 6 * u); ctx.lineTo(mid.x, y1 - 4 * u);
+  ctx.stroke();
+  const mouthText = highlight === "sad"
+    ? `SADNESS ${sadness().toFixed(2)}`
+    : `SMILE ${smile().toFixed(2)}  FROWN ${frown().toFixed(2)}`;
+  label(mouthText, mid.x, y1 + 18 * u, "center", highlight === "mouth" || highlight === "sad");
+}
+
+// readings for the new looks: block-character bars (terminal), thin lines (light), progress bars (system)
+const READINGS = [
+  ["STABILITY", "Stabilité / Stability", () => stab],
+  ["BLINK", "Clignement / Blink", () => blink()],
+  ["SMILE", "Sourire / Smile", () => smile()],
+  ["SADNESS", "Tristesse / Sadness", () => sadness()],
+];
+let barEls = null;
+function updateReadout() {
+  if (LOOK === "dark" || LOOK === "green") {
+    // every bar character sits in exactly one column cell of the 80 x 24 grid
+    const cells = (n) => Array.from({ length: 10 }, (_, i) => `<i>${i < n ? "█" : "░"}</i>`).join("");
+    readout.innerHTML = face
+      ? READINGS.map(([k, , f]) => { const v = f(); return `<div>${k}</div><div>${cells(Math.round(v * 10))}<i></i>${v.toFixed(2)}</div><div>&nbsp;</div>`; }).join("")
+      : "<div>NO FACE</div><div>DETECTED</div>";
+    return;
+  }
+  if (LOOK === "light" || LOOK === "system") {
+    const host = LOOK === "system" ? $("jbars") : readout;
+    if (!barEls) {
+      host.innerHTML = READINGS.map(([k, kj]) => `<div class="rd"><span>${LOOK === "system" ? kj : k}</span><b>0.00</b><i><s></s></i></div>`).join("");
+      barEls = [...host.querySelectorAll(".rd")].map((r) => ({ val: r.querySelector("b"), fill: r.querySelector("s") }));
+    }
+    READINGS.forEach(([, , f], i) => {
+      const v = face ? f() : 0;
+      barEls[i].val.textContent = face ? v.toFixed(2) : "—";
+      barEls[i].fill.style.width = `${(v * 100).toFixed(1)}%`;
+    });
+    return;
+  }
+  const rows = [
+    ["STABILITY", stab],
+    ["BLINK", blink()],
+    ["SMILE", smile()],
+    ["FROWN", frown()],
+    ["BROW.INNER", s("browInnerUp")],
+    ["JAW.OPEN", s("jawOpen")],
+    ["SADNESS", sadness()],
+  ];
+  readout.innerHTML = face
+    ? rows.map(([k, v]) => `<div class="row"><span><b>${k}</b><b>${v.toFixed(2)}</b></span><div class="bar"><i style="width:${(v * 100).toFixed(0)}%"></i></div></div>`).join("")
+    : `<div class="row"><span>NO FACE DETECTED</span></div>`;
+}
+
+// ---------- main loop ----------
+let lastT = -1;
+function loop() {
+  if (landmarker && video.readyState >= 2 && video.currentTime !== lastT) {
+    lastT = video.currentTime;
+    const res = landmarker.detectForVideo(video, performance.now());
+    face = res.faceLandmarks?.[0] || null;
+    shapes = {};
+    res.faceBlendshapes?.[0]?.categories.forEach((c) => (shapes[c.categoryName] = c.score));
+    stab = face ? stability() : 0;
+  }
+  if (video.readyState >= 2) draw();
+  if (frame++ % 3 === 0) updateReadout();
+  for (let i = waiters.length - 1; i >= 0; i--) {
+    if (waiters[i].pred()) { waiters[i].resolve(); waiters.splice(i, 1); }
+  }
+  requestAnimationFrame(loop);
+}
+
+setInterval(() => {
+  const d = new Date();
+  $("clock").textContent = d.toTimeString().slice(0, 8);
+}, 500);
+
+// ---------- the test script ----------
+function holdFor(pred, ms) {
+  let since = null;
+  return () => {
+    if (pred()) { since ??= performance.now(); return performance.now() - since >= ms; }
+    since = null;
+    return false;
+  };
+}
+
+async function runTests() {
+  if (L) {
+    await terminal("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
+    await until(() => !!face);
+    await sleep(1200);
+    if (LOOK === "system") searchMatches();
+  } else {
+    await say("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
+    await until(() => !!face);
+  }
+  await sleep(800);
+
+  await instruct("PLEASE REMAIN STILL.", "Measuring stability.");
+  await atLeast(MIN_ROUND.still, until(holdFor(() => face && stab > 0.8, 3000)));
+  await notice("STABILITY CONFIRMED.", "Subject is sufficiently still.");
+  await sleep(L ? 300 : 1400);
+
+  highlight = "eyes";
+  await instruct("BLINK TWICE.");
+  let blinks = 0, closed = false;
+  await atLeast(MIN_ROUND.blink, until(() => {
+    const b = blink();
+    if (!closed && b > 0.55) closed = true;
+    if (closed && b < 0.3) { closed = false; blinks++; sound?.blip(); line2.textContent = `${blinks} of 2 registered.`; }
+    return blinks >= 2;
+  }));
+  await notice("BLINKS REGISTERED.", "Interval: regular. Noted.");
+  await sleep(L ? 300 : 1600);
+
+  highlight = "mouth";
+  await instruct("SMILE.");
+  await atLeast(MIN_ROUND.smile, until(holdFor(() => smile() > 0.5, 1200)));
+  await verdict("SMILE NOT RECOGNISED AS GENUINE.", "Please attempt again.");
+  await sleep(L ? 400 : 1800);
+  await instruct("SMILE.");
+  await atLeast(MIN_ROUND.smile, until(holdFor(() => smile() > 0.5, 1200)));
+  await notice("SMILE ACCEPTED.", "Accepted on a provisional basis.");
+  await sleep(L ? 300 : 1600);
+
+  highlight = "sad";
+  await instruct("DISPLAY SADNESS.", "Duration: 5 seconds.");
+  for (let i = 5; i > 0; i--) {
+    line2.textContent = String(i);
+    if (i === 2) { sadShot = capturePortrait(); sound?.shutter(); }   // the receipt photo: taken while they try to look sad
+    await sleep(1000);
+  }
+  const peak = (0.18 + Math.random() * 0.2).toFixed(2);
+  sadPeak = peak;
+  await verdict("SADNESS INSUFFICIENT.", `Measured ${peak}. Required 0.80.`);
+  await sleep(L ? 400 : 2200);
+
+  highlight = null;
+  if (L) { await terminal("FINAL VERIFICATION.", "", true); await sleep(1400); }
+  else { await say("FINAL VERIFICATION."); await sleep(1200); }
+  let name;
+  if (L) {
+    // no face here: just the question and the typing field
+    await terminal("NAME SOMEONE YOU MISS.", "", true);
+    name = await askName($("flash2"));
+    await terminal("VERIFYING", "", true);
+    for (let i = 0; i < 6; i++) { $("flash1").textContent += " ."; await sleep(500); }
+    if ($("jv-res")) $("jv-res").textContent = "ÉCHEC / FAILED";
+    await terminal("RESPONSE CANNOT BE VERIFIED.", "No matching record exists.", true);
+    await sleep(2200);
+    terminalOff();
+    await sleep(400);
+  } else {
+    await say("NAME SOMEONE YOU MISS.", "Type the name, then press ENTER.");
+    name = await askName();
+    await say("VERIFYING");
+    for (let i = 0; i < 6; i++) { line1.textContent += " ."; await sleep(500); }
+    await verdict("RESPONSE CANNOT BE VERIFIED.", "No matching record exists.");
+    await sleep(2600);
+  }
+  saveSubject();
+
+  typedEl.textContent = "";
+  line1.textContent = "";
+  line2.textContent = "";
+  showReceipt(name);
+}
+
+function askName(target = typedEl) {
+  const classic = target === typedEl;
+  return new Promise((resolve) => {
+    nameInput.value = "";
+    target.textContent = "";
+    if (classic) typedEl.classList.add("armed");
+    else { caretOn(target); target.classList.add("entry"); }
+    nameInput.focus();
+    const onInput = () => (target.textContent = nameInput.value.toUpperCase());
+    const onKey = (e) => {
+      if (e.key === "Enter" && nameInput.value.trim()) {
+        nameInput.removeEventListener("input", onInput);
+        nameInput.removeEventListener("keydown", onKey);
+        if (classic) typedEl.classList.remove("armed");
+        else { target.classList.remove("entry"); caretOn(null); }
+        nameInput.blur();
+        resolve(nameInput.value.trim().toUpperCase());
+      }
+    };
+    nameInput.addEventListener("input", onInput);
+    nameInput.addEventListener("keydown", onKey);
+    screenEl.addEventListener("click", () => nameInput.focus());
+  });
+}
+
+// ---------- receipt: on screen, and printed on the thermal printer ----------
+let sadShot = null, sadPeak = "0.00";
+
+// head-and-shoulders crop of the live camera, dithered to black dots so it prints sharp on thermal paper
+function capturePortrait() {
+  try {
+    if (!face || !video.videoWidth) return null;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (const p of face) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const fw = (x1 - x0) * vw, fh = (y1 - y0) * vh;
+    const side = Math.max(fw, fh) * 1.9;                       // square, head and shoulders
+    const sx = ((x0 + x1) / 2) * vw - side / 2, sy = ((y0 + y1) / 2) * vh - side * 0.42;
+    const px = PAPER === 58 ? 384 : 576;                       // printer dots across the paper
+    const c = document.createElement("canvas");
+    c.width = c.height = px;
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, px, px);
+    g.filter = "grayscale(1) contrast(1.3) brightness(1.08)";
+    g.translate(px, 0); g.scale(-1, 1);
+    g.drawImage(video, sx, sy, side, side, 0, 0, px, px);
+    dither(c);
+    return c.toDataURL("image/png");
+  } catch { return null; }
+}
+
+// Atkinson dithering (the early Macintosh look): every pixel becomes pure black or white
+function dither(c) {
+  const g = c.getContext("2d"), w = c.width, h = c.height;
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+  const add = (x, y, e) => { if (x >= 0 && x < w && y < h) lum[y * w + x] += e; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, old = lum[i], nv = old < 128 ? 0 : 255, e = (old - nv) / 8;
+    lum[i] = nv;
+    add(x + 1, y, e); add(x + 2, y, e); add(x - 1, y + 1, e); add(x, y + 1, e); add(x + 1, y + 1, e); add(x, y + 2, e);
+  }
+  for (let i = 0; i < w * h; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = lum[i]; d[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+}
+
+// the printed page is exactly as long as the receipt, so the printer feeds no blank paper
+function setPrintPage(lines, photo) {
+  const w = PAPER === 58 ? 48 : 72;                 // printable width in mm
+  const fontMM = PAPER === 58 ? 2.5 : 2.857;        // 32 / 42 monospace characters fill the width
+  const h = Math.ceil(lines * fontMM * 1.3 + (photo ? w + 6 : 0) + 4 + 14);
+  let st = document.getElementById("pageSize");
+  if (!st) { st = document.createElement("style"); st.id = "pageSize"; document.head.append(st); }
+  st.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; } @media print { .receipt { font-size: ${fontMM}mm !important; width: ${w}mm !important; } }`;
+}
+
+function showReceipt(name) {
+  const d = new Date();
+  // a full line of the printer: 42 characters on 80 mm paper (72 mm printable), 32 on 58 mm (48 mm printable)
+  const COLS = PAPER === 58 ? 32 : 42;
+  const K = PAPER === 58 ? 17 : 20;   // label column
+  const pad = (s, n) => (s + " ".repeat(n)).slice(0, n);
+  const rule = "-".repeat(COLS);
+  const score = 54 + Math.floor(Math.random() * 18);
+  const top = [
+    "IDENTITY VERIFICATION UNIT",
+    rule,
+    `${pad("SUBJECT", K)}${subjectNo}`,
+    `${pad("DATE", K)}${d.toLocaleDateString("en-GB")}`,
+    `${pad("TIME", K)}${d.toTimeString().slice(0, 8)}`,
+    rule,
+  ];
+  const caption = [`FIG. 1  SUBJECT ${subjectNo}, ATTEMPTING SADNESS`.slice(0, COLS), rule];
+  const rest = [
+    `${pad("STABILITY", K)}PASS`,
+    `${pad("BLINK", K)}PASS`,
+    `${pad("SMILE", K)}NOT GENUINE`,
+    `${pad("SADNESS", K)}${sadPeak} / 0.80`,
+    `${pad("", K)}INSUFFICIENT`,
+    `${pad("PERSON MISSED", K)}${name.slice(0, 15)}`,
+    `${pad("", K)}UNVERIFIABLE`,
+    rule,
+    `${pad("HUMANITY SCORE", K)}${score}%`,
+    `${pad("REQUIRED", K)}80%`,
+    "",
+    "VERIFICATION FAILED.",
+    "This result is final.",
+    "",
+    "Please retain this receipt",
+    "as proof of attempt.",
+    "Thank you for your cooperation.",
+  ];
+  const el = $("receipt");
+  el.replaceChildren();
+  const pre = (lines) => { const p = document.createElement("pre"); p.textContent = lines.join("\n"); return p; };
+  el.append(pre(top));
+  if (sadShot) {
+    const img = new Image();
+    img.src = sadShot;
+    img.alt = "";
+    el.append(img, pre(caption));
+  }
+  el.append(pre(rest));
+  el.hidden = false;
+  setPrintPage(top.length + (sadShot ? caption.length : 0) + rest.length, !!sadShot);
+  if (AUTO_PRINT) setTimeout(() => window.print(), 800);   // silent with Chrome --kiosk-printing
+}
+
+// ---------- camera + tracking (shared by the start button and the opening sequence) ----------
+const CAM = { video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false };
+let camPromise = null, camError = "";
+let loopStarted = false;
+
+async function initTracking(stream) {
+  video.srcObject = stream;
+  await video.play();
+  fit();
+  if (!landmarker) {
+    const fileset = await FilesetResolver.forVisionTasks(WASM);
+    landmarker = await FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MODEL, delegate: "GPU" },
+      runningMode: "VIDEO",
+      numFaces: 1,
+      outputFaceBlendshapes: true,
+    });
+  }
+  if (!loopStarted) { loopStarted = true; requestAnimationFrame(loop); }
+}
+
+// the camera request is the first thing that happens, so a key press or click still counts as the gesture
+function ensureCamera() {
+  if (!camPromise) {
+    camPromise = (async () => {
+      try {
+        const stream = await Promise.race([
+          navigator.mediaDevices.getUserMedia(CAM),
+          sleep(15000).then(() => { throw { name: "Timeout" }; }),
+        ]);
+        await initTracking(stream);
+        return true;
+      } catch (err) {
+        camError = err?.name || "Error";
+        return false;
+      }
+    })().then((ok) => { if (!ok) camPromise = null; return ok; });
+  }
+  return camPromise;
+}
+
+// ---------- start button (the other start screens and the old demo) ----------
+$("start").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  if (btn.dataset.busy) return;
+  btn.dataset.busy = "1";
+  const asking = ensureCamera();
+  btn.textContent = "WAITING FOR CAMERA. ALLOW ACCESS ABOVE.";
+  const ok = await asking;
+  if (!ok) {
+    delete btn.dataset.busy;
+    btn.textContent = camError === "NotAllowedError"
+      ? "CAMERA BLOCKED. ALLOW IT IN THE ADDRESS BAR, THEN CLICK."
+      : camError === "NotFoundError" || camError === "NotReadableError"
+        ? "NO CAMERA FOUND, OR ANOTHER APP IS USING IT. CLICK TO RETRY."
+        : `CAMERA UNAVAILABLE (${camError}). CLICK TO RETRY.`;
+    return;
+  }
+  btn.remove();
+  $("intro")?.remove();
+  runTests();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (document.activeElement === nameInput) return;
+  if (e.key === "r" || e.key === "R") location.reload();
+  if ((e.key === "p" || e.key === "P") && !$("receipt").hidden) window.print();
+  if ($("intro") && L && !["l", "L", "h", "H", "r", "R", "p", "P"].includes(e.key)) {
+    e.preventDefault();
+    if (seq) seq.press(); else $("start").click();
+    return;
+  }
+  if (e.key === "h" || e.key === "H") $("switch").classList.toggle("off");
+  if (e.key === "l" || e.key === "L") {
+    location.search = `?look=${LOOK === "dark" ? "light" : "dark"}`;
+  }
+});
+
+// ---------- start screens ----------
+const CROSSES = '<i class="cross tl"></i><i class="cross tr"></i><i class="cross bl"></i><i class="cross br"></i>';
+const HEAD_SVG = `<svg class="head" viewBox="0 0 200 220" aria-hidden="true">
+  <path class="skull" d="M58 214 L60 170 C38 154 26 124 28 92 C31 46 66 14 110 14 C152 14 174 44 176 78 L177 98 L190 124 L179 129 L182 137 L176 142 L180 150 C179 163 168 167 152 166 L150 214 Z"/>
+  <ellipse class="cut" cx="152" cy="90" rx="5.5" ry="9"/>
+  <path class="cut-line" d="M104 104 C88 100 84 126 90 136 C95 144 104 142 106 138"/></svg>`;
+const DOT_FACE = [[50,8],[38,20],[62,20],[34,30],[66,30],[26,42],[74,42],[50,46],[42,62],[50,63],[58,62],[30,70],[70,70],[50,86]];
+const no3 = subjectNo.slice(-3);
+
+function renderIntro() {
+  const intro = $("intro"), art = $("introArt"), btn = $("start");
+  if (!intro || !L || INTRO === "seq") return;
+  intro.dataset.intro = INTRO;
+  btn.textContent = "BEGIN VERIFICATION";
+  const onFile = 4812 + loadSubjects().length;
+  const T = {
+    head: `${CROSSES}
+      <div class="ihead"><span>IDENTITY VERIFICATION UNIT</span><span>SUBJECT ${subjectNo}</span><span class="iclock">00:00:00</span></div>
+      ${HEAD_SVG}<span class="intro-no"><b>${no3}</b> &nbsp;&mdash;&middot;&mdash;</span>`,
+    oval: `${CROSSES}
+      <svg class="oval" viewBox="0 0 240 300" aria-hidden="true">
+        <ellipse cx="120" cy="150" rx="78" ry="112"/>
+        <path d="M30 128 H42 M198 128 H210 M120 262 V274"/>
+        <text x="27" y="124" text-anchor="end">EYE LINE</text><text x="120" y="290" text-anchor="middle">CHIN</text></svg>
+      <p class="cap">ALIGN YOUR FACE WITHIN THE OVAL.</p><span class="intro-no">SUBJECT ${subjectNo}</span>`,
+    faces: `<div class="fgrid">${[1,2,3,4,0,6,7,8,9].map((n) => n
+        ? `<img src="assets/faces/f${n}.png" alt="">`
+        : `<div class="you"><span>YOU</span></div>`).join("")}</div>
+      <p class="cap">PLEASE TAKE A SEAT.</p>`,
+    boot: `<pre class="bootlog">VERIFICATION UNIT v1.0
+CAMERA ............... OK
+SUBJECTS ON FILE ..... ${onFile.toLocaleString("en-US")}
+HUMANITY MODEL ....... LOADED</pre>
+      <svg class="dots" viewBox="0 0 100 100" aria-hidden="true">${DOT_FACE.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6"/>`).join("")}</svg>`,
+    eye: `<svg class="eye" viewBox="0 0 120 40" aria-hidden="true">
+        <path d="M14 12 Q60 40 106 12"/><path d="M28 21 L23 30 M44 26 L41 36 M60 28 V38 M76 26 L79 36 M92 21 L97 30"/></svg>
+      <p class="cap">SO, WHAT DO YOU FEEL?</p>`,
+    splash: `<div class="sw">
+        <div class="sw-title">Vérification d’identité 2.1</div>
+        <fieldset class="sw-grp"><legend>Identification</legend>
+          <div class="sw-photo"><svg viewBox="0 0 60 72" aria-hidden="true"><rect width="60" height="72" fill="#b9bec4"/>
+            <path d="M8 72 C10 56 20 52 30 52 C40 52 50 56 52 72 Z" fill="#5d6268"/><ellipse cx="30" cy="30" rx="12" ry="15" fill="#8a8f95"/>
+            <rect x="15" y="12" width="30" height="38" fill="none" stroke="#b5161c" stroke-width="1.4"/>
+            <rect x="19" y="23" width="22" height="9" fill="none" stroke="#1a2580" stroke-width="1.2"/>
+            <path d="M23 25 l4 4 m0 -4 l-4 4" stroke="#1f9a2c" stroke-width="1.6"/><path d="M33 25 l4 4 m0 -4 l-4 4" stroke="#f2d21b" stroke-width="1"/></svg></div>
+          <label class="sw-id">ID :<b>00000000</b></label>
+          <label class="sw-prog">Initialisation / Loading…<i><s></s></i></label>
+        </fieldset></div>`,
+  };
+  art.innerHTML = T[INTRO];
+  if (INTRO === "boot") btn.textContent = "PRESS ANY KEY TO BEGIN";
+  if (INTRO === "splash") btn.textContent = "Commencer / Begin verification";
+  if (INTRO === "splash") art.querySelector(".sw-grp").after(btn);   // the button lives inside the window
+}
+setInterval(() => document.querySelectorAll(".iclock").forEach((el) => (el.textContent = new Date().toTimeString().slice(0, 8))), 500);
+renderIntro();
+
+sound?.resume();   // plays only if Chrome allows audio before a key press (kiosk flag), otherwise from the first key or click
+window.addEventListener("keydown", () => sound?.resume(), { once: true });
+window.addEventListener("pointerdown", () => sound?.resume(), { once: true });
+
+// the opening sequence: the camera starts straight away (no key needed) so the eye can watch the room
+let seq = null;
+if (L && INTRO === "seq") {
+  seq = createIntro({
+    host: $("intro"),
+    look: LOOK,
+    getFace: () => face,
+    sound,
+    ensureCamera,
+    subjectNo,
+    onFile: 4812 + loadSubjects().length,
+    debug: DEBUG,
+    onDone: () => { $("intro")?.remove(); runTests(); },
+  });
+  ensureCamera();
+}
+window.__vm = { showReceipt, capturePortrait, set sad(v) { sadShot = v; } };   // used by the test script only
+
+fit();

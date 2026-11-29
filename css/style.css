@@ -1,0 +1,635 @@
+:root {
+  --bg: #050605;
+  --ink: #e6ece4;
+  --dim: rgba(230, 236, 228, 0.45);
+  --faint: rgba(230, 236, 228, 0.12);
+  --alert: #f2f2f2;
+  --glow: 0 0 6px rgba(220, 240, 220, 0.35);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: #000;
+  color: var(--ink);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  overflow: hidden;
+}
+
+body {
+  display: grid;
+  place-items: center;
+}
+
+/* 4:3 screen, as large as the window allows (the CRT will be 4:3) */
+.screen {
+  position: relative;
+  width: min(100vw, 133.333vh);
+  aspect-ratio: 4 / 3;
+  background: var(--bg);
+  overflow: hidden;
+  font-size: clamp(11px, 1.6vh, 18px);
+  letter-spacing: 0.03em;
+}
+
+#cam {
+  display: none;            /* the camera is drawn into the canvas instead */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  filter: grayscale(1) contrast(1.2) brightness(0.6);
+  transition: opacity 0.4s;
+}
+
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.top {
+  position: absolute;
+  top: 3.2%;
+  left: 4%;
+  right: 4%;
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink);
+}
+.top span { background: rgba(0,0,0,0.85); padding: 0.1em 0.4em; }
+
+.readout {
+  position: absolute;
+  top: 12%;
+  right: 4%;
+  width: 22%;
+  display: grid;
+  gap: 0.55em;
+  color: var(--ink);
+  background: rgba(0,0,0,0.85);
+  padding: 0.8em 0.9em;
+}
+.readout .row { display: grid; gap: 0.25em; }
+.readout .row span { display: flex; justify-content: space-between; }
+.readout .bar { height: 2px; background: var(--faint); }
+.readout .bar i { display: block; height: 100%; background: var(--ink); }
+
+.prompt {
+  position: absolute;
+  left: 4%;
+  max-width: 70%;
+  bottom: 6%;
+  display: grid;
+  gap: 0.2em;
+  font-size: 1.35em;
+  background: rgba(0,0,0,0.85);
+  padding: 0.4em 0.6em;
+}
+.prompt .dim { color: var(--dim); font-size: 0.75em; }
+.prompt p:empty { display: none; }
+.typed:not(:empty)::after,
+.typed.armed::after {
+  content: "_";
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.receipt {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1.6em 2em;
+  background: #ecebe6;
+  color: #111;
+  text-shadow: none;
+  font-family: inherit;
+  font-size: 1.05em;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.start {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: none;
+  border: 1px solid var(--dim);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.2em;
+  letter-spacing: 0.08em;
+  padding: 1em 1.6em;
+  cursor: pointer;
+  text-shadow: var(--glow);
+}
+.start:hover { border-color: var(--ink); }
+
+/* soft vignette only */
+.crt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 65%, rgba(0,0,0,0.35) 100%);
+}
+
+#nameInput {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  left: -9999px;
+}
+
+/* =========================================================
+   LOOKS  (?look=dark | light | green | system; switch on the left, L cycles, H hides it)
+   System: the 4:3 screen is treated as a 640 x 480 period display.
+   --v = one virtual pixel. Every size below is a whole number of --v,
+   taken from real period metrics:
+     terminals  80 x 24 character grid, ONE type size, hierarchy from
+                position, brightness and reverse video (DEC VT100 / IBM 3270)
+     Windows    Tahoma 8 pt = 11 px, 11 px margins, 7 px gaps, 23 px controls,
+                18 px title bar (Windows 95-2000 guidelines)
+   ========================================================= */
+:root { --v: calc(min(100vw, 133.333vh) / 640); }
+
+.win, .tframe, .fkeys, .flash { display: none; }
+.flash .dlg { display: contents; }
+body:not([data-look]) .intro { display: contents; }
+body:not([data-look]) .intro > :not(.start) { display: none; }
+
+body[data-look] .screen { letter-spacing: 0; }
+body[data-look] .flash {
+  position: absolute; inset: 0; z-index: 5;
+  display: block; visibility: hidden; text-align: left;
+}
+body[data-look] .flash.on { visibility: visible; }
+body[data-look] .flash p:empty:not(.cur) { display: none; }
+body[data-look] .prompt p:empty:not(.cur) { display: none; }
+body[data-look] .prompt p.cur:empty { display: block; }
+body[data-look] .cur::after { content: "_"; animation: blink 1s steps(1) infinite; }
+body[data-look] .start::after { content: none; }
+body[data-look] #stage { right: auto; bottom: auto; }
+body[data-look] .readout { background: none; padding: 0; gap: 0; width: auto; }
+body[data-look] .top span { background: none; padding: 0; }
+body[data-look] .prompt { background: none; padding: 0; }
+
+/* ---------- DARK + GREEN: one character terminal, 80 x 24 ---------- */
+body[data-look="dark"], body[data-look="green"] {
+  --cw: calc(var(--v) * 8);      /* one column  */
+  --rh: calc(var(--v) * 20);     /* one row     */
+}
+body[data-look="dark"]  { --fg: rgb(150, 255, 150); --dim: rgba(150, 255, 150, 0.5); --bg: #000; --field: rgba(150, 255, 150, 0.16); }
+body[data-look="green"] { --fg: #062b0a; --dim: rgba(6, 43, 10, 0.55); --bg: rgb(120, 250, 120); --field: rgba(6, 43, 10, 0.12); }
+body[data-look="dark"] .screen, body[data-look="green"] .screen {
+  background: var(--bg); color: var(--fg);
+  font-family: "VT323", monospace;
+  font-size: calc(var(--v) * 18); line-height: var(--rh);
+}
+body[data-look="dark"] .screen { text-shadow: 0 0 calc(var(--v) * 4) rgba(150, 255, 150, 0.5); }
+
+/* row 1: title line in reverse video */
+body[data-look="dark"] .top, body[data-look="green"] .top {
+  top: 0; left: 0; right: 0; height: var(--rh); padding: 0 var(--cw);
+  background: var(--fg); color: var(--bg); text-shadow: none;
+}
+/* rows 3-4: the instruction, flush left on column 3 */
+body[data-look="dark"] .prompt, body[data-look="green"] .prompt {
+  top: calc(var(--rh) * 2); left: calc(var(--cw) * 2); right: calc(var(--cw) * 2); bottom: auto;
+  max-width: none; display: block; font-size: inherit; line-height: var(--rh);
+}
+body[data-look="dark"] .prompt .dim, body[data-look="green"] .prompt .dim { color: var(--dim); font-size: inherit; }
+/* rows 6-21, columns 3-62: the camera in a double-ruled frame */
+body[data-look="dark"] .tframe, body[data-look="green"] .tframe {
+  display: block; position: absolute;
+  left: calc(var(--cw) * 2); top: calc(var(--rh) * 5);
+  width: calc(var(--cw) * 60); height: calc(var(--rh) * 16);
+  border: calc(var(--v) * 3) double var(--fg); box-sizing: border-box; pointer-events: none;
+}
+.tframe span { position: absolute; top: calc(var(--rh) * -0.55); left: calc(var(--cw) * 2); padding: 0 var(--cw); background: var(--bg); line-height: var(--rh); }
+body[data-look="dark"] #stage, body[data-look="green"] #stage {
+  left: calc(var(--cw) * 2 + var(--v) * 6); top: calc(var(--rh) * 5 + var(--v) * 6);
+  width: calc(var(--cw) * 60 - var(--v) * 12); height: calc(var(--rh) * 16 - var(--v) * 12);
+}
+/* columns 65-78: readings as block bars */
+body[data-look="dark"] .readout, body[data-look="green"] .readout {
+  display: block; left: calc(var(--cw) * 64); top: calc(var(--rh) * 5); right: auto;
+  white-space: pre; color: var(--fg); font: inherit;
+}
+body[data-look="dark"] .readout i, body[data-look="green"] .readout i {
+  display: inline-block; width: var(--cw); overflow: hidden; font-style: normal; text-align: center; vertical-align: top;
+}
+/* row 24: key legend, keys in reverse video */
+body[data-look="dark"] .fkeys, body[data-look="green"] .fkeys {
+  display: flex; gap: calc(var(--cw) * 4); position: absolute;
+  left: calc(var(--cw) * 2); bottom: 0; height: var(--rh); color: var(--dim);
+}
+.fkeys b { font-weight: 400; color: var(--bg); background: var(--fg); padding: 0 var(--cw); margin-right: var(--cw); text-shadow: none; }
+/* text-only screens: the session continues under the title line, same size */
+body[data-look="dark"] .flash, body[data-look="green"] .flash {
+  top: var(--rh); background: var(--bg); padding: var(--rh) calc(var(--cw) * 2);
+}
+body[data-look="dark"] .flash p, body[data-look="green"] .flash p { font-size: inherit; line-height: var(--rh); }
+body[data-look="dark"] #flash2, body[data-look="green"] #flash2 { color: var(--dim); }
+body[data-look="dark"] #flash2.entry, body[data-look="green"] #flash2.entry {
+  display: inline-block; min-width: calc(var(--cw) * 32); margin-top: var(--rh);
+  padding: 0 var(--cw); color: var(--fg); background: var(--field);
+}
+body[data-look="dark"] .crt { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 60%, rgba(0,0,0,0.55) 100%); }
+body[data-look="green"] .crt { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 65%, rgba(0,40,0,0.3) 100%); }
+
+/* ---------- LIGHT: lab software, 11 px grotesque, 16 px rows ---------- */
+body[data-look="light"] { --rh: calc(var(--v) * 16); --m: calc(var(--v) * 16); --wt: #f2f2f2; --wt-dim: rgba(242, 242, 242, 0.5); }
+body[data-look="light"] .screen {
+  background: #0b0b0b; color: var(--wt);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: calc(var(--v) * 11); line-height: var(--rh);
+}
+/* top band, 3 rows: header line, then the instruction */
+body[data-look="light"] .screen::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--rh) * 3); background: #0b0b0b; z-index: 1;
+}
+body[data-look="light"] .top {
+  top: calc(var(--v) * 6); left: var(--m); right: var(--m); height: var(--rh); z-index: 2;
+  color: var(--wt-dim); letter-spacing: 0.06em; font-size: calc(var(--v) * 9);
+}
+body[data-look="light"] .prompt {
+  top: calc(var(--v) * 22); left: var(--m); right: var(--m); bottom: auto; max-width: none; z-index: 2;
+  display: flex; align-items: baseline; gap: calc(var(--v) * 12); white-space: nowrap; overflow: hidden;
+  font-size: calc(var(--v) * 16); line-height: calc(var(--v) * 20); font-weight: 500; color: var(--wt); background: none; padding: 0;
+}
+body[data-look="light"] .prompt .dim { font-size: calc(var(--v) * 11); font-weight: 400; color: var(--wt-dim); }
+/* camera: rows 4-25, full width */
+body[data-look="light"] #stage { left: 0; top: calc(var(--rh) * 3); width: 100%; height: calc(var(--rh) * 25); }
+/* bottom band, 2 rows: the readings with hairline bars */
+body[data-look="light"] .readout {
+  display: grid; grid-template-columns: repeat(4, calc(var(--v) * 120)); column-gap: var(--m);
+  left: var(--m); right: auto; top: calc(var(--rh) * 28 + var(--v) * 6); color: var(--wt);
+}
+.rd { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.rd i { grid-column: 1 / -1; display: block; height: 1px; background: rgba(242, 242, 242, 0.2); margin-top: calc(var(--v) * 2); }
+.rd s { display: block; height: 100%; background: currentColor; transition: width 0.15s linear; }
+body[data-look="light"] .rd span { color: var(--wt-dim); letter-spacing: 0.06em; font-size: calc(var(--v) * 9); }
+body[data-look="light"] .rd b { font-weight: 400; font-variant-numeric: tabular-nums; }
+/* text-only screens: same top-left position as the instruction, same sizes */
+body[data-look="light"] .flash { background: #0b0b0b; padding: calc(var(--v) * 22) var(--m); }
+body[data-look="light"] #flash1 { font-size: calc(var(--v) * 16); line-height: calc(var(--v) * 20); font-weight: 500; }
+body[data-look="light"] #flash2 { color: var(--wt-dim); }
+body[data-look="light"] #flash2.entry {
+  display: inline-block; min-width: calc(var(--v) * 240); margin-top: calc(var(--rh) * 2);
+  font-size: calc(var(--v) * 16); line-height: calc(var(--v) * 24); color: var(--wt); border-bottom: 1px solid var(--wt);
+}
+body[data-look="light"] .crt { display: none; }
+
+/* ---------- start screen (all new looks) ---------- */
+body[data-look] .intro { position: absolute; inset: 0; z-index: 6; display: block; background: var(--intro-bg); color: var(--intro-ink); }
+body[data-look] .intro .head { position: absolute; left: 50%; top: 44%; height: 46%; transform: translate(-50%, -50%); }
+.intro .skull { fill: var(--intro-ink); }
+.intro .cut { fill: var(--intro-bg); }
+.intro .cut-line { fill: none; stroke: var(--intro-bg); stroke-width: 7; stroke-linecap: round; }
+.intro .cross { position: absolute; width: calc(var(--v) * 16); height: calc(var(--v) * 16); }
+.intro .cross::before, .intro .cross::after { content: ""; position: absolute; background: var(--intro-ink); }
+.intro .cross::before { left: 0; right: 0; top: 50%; height: 1px; }
+.intro .cross::after { top: 0; bottom: 0; left: 50%; width: 1px; }
+.intro .tl { top: calc(var(--v) * 16); left: calc(var(--v) * 16); } .intro .tr { top: calc(var(--v) * 16); right: calc(var(--v) * 16); }
+.intro .bl { bottom: calc(var(--v) * 16); left: calc(var(--v) * 16); } .intro .br { bottom: calc(var(--v) * 16); right: calc(var(--v) * 16); }
+.intro .intro-no { position: absolute; left: calc(var(--v) * 16); bottom: calc(var(--v) * 40); font-size: calc(var(--v) * 11); }
+body[data-look] .intro .start {
+  top: auto; bottom: calc(var(--v) * 64); transform: translateX(-50%); white-space: nowrap;
+  font-family: inherit; font-size: inherit; line-height: 1; letter-spacing: 0.04em;
+  padding: calc(var(--v) * 6) calc(var(--v) * 16);
+  color: var(--intro-ink); background: transparent; border: 1px solid var(--intro-ink); text-shadow: none;
+}
+body[data-look] .intro .start:hover, body[data-look] .intro .start:focus-visible { background: var(--intro-ink); color: var(--intro-bg); outline: none; }
+body[data-look] .intro .start[data-busy] { background: transparent; color: var(--intro-ink); cursor: wait; }
+body[data-look="light"] { --intro-bg: #e8e7e2; --intro-ink: #0b0b0b; }
+body[data-look="dark"]  { --intro-bg: #000; --intro-ink: rgb(150, 255, 150); }
+body[data-look="green"] { --intro-bg: rgb(120, 250, 120); --intro-ink: #062b0a; }
+body[data-look="dark"] .intro .head { filter: drop-shadow(0 0 calc(var(--v) * 6) rgba(150, 255, 150, 0.4)); }
+
+/* =========================================================
+   SYSTEM: early-2000s Windows face-matching program, maximised.
+   All positions in virtual pixels of a 640 x 480 desktop.
+   ========================================================= */
+body[data-look="system"] {
+  --w-face: #d4d0c8; --w-hi: #fff; --w-lt: #dfdfdf; --w-sh: #808080; --w-dk: #404040;
+  --intro-bg: #d4d0c8; --intro-ink: #000;
+}
+body[data-look="system"] .screen {
+  background: var(--w-face); color: #000;
+  font-family: Tahoma, Verdana, "Segoe UI", sans-serif;
+  font-size: calc(var(--v) * 11); line-height: calc(var(--v) * 13);
+}
+body[data-look="system"] .crt { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 72%, rgba(0,0,0,0.16) 100%); }
+body[data-look="system"] .win { display: block; position: absolute; inset: 0; }
+.win > * { position: absolute; }
+.win-title {
+  left: 0; right: 0; top: 0; height: calc(var(--v) * 18);
+  display: flex; align-items: center; gap: calc(var(--v) * 2); padding: 0 calc(var(--v) * 2) 0 calc(var(--v) * 5);
+  background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: 700;
+}
+.win-title span { flex: 1; white-space: nowrap; overflow: hidden; }
+.win-title i {
+  font-style: normal; color: #000; background: var(--w-face); width: calc(var(--v) * 16); height: calc(var(--v) * 14);
+  display: grid; place-items: center; font-size: calc(var(--v) * 9); line-height: 1;
+  box-shadow: inset -1px -1px var(--w-dk), inset 1px 1px var(--w-hi), inset -2px -2px var(--w-sh), inset 2px 2px var(--w-lt);
+}
+.win-menu { left: 0; right: 0; top: calc(var(--v) * 18); height: calc(var(--v) * 19); display: flex; align-items: center; padding-left: calc(var(--v) * 4); border-bottom: 1px solid var(--w-sh); box-shadow: 0 1px 0 var(--w-hi); }
+.win-menu span { padding: 0 calc(var(--v) * 7); }
+/* sunken fields */
+.win-instr b, .grp-info .res b, .grp-res .fld, .grp-res .ph, .rd i {
+  background: #fff;
+  box-shadow: inset 1px 1px var(--w-sh), inset -1px -1px var(--w-hi), inset 2px 2px var(--w-dk), inset -2px -2px var(--w-lt);
+}
+.win-instr { left: calc(var(--v) * 11); right: calc(var(--v) * 11); top: calc(var(--v) * 44); height: calc(var(--v) * 23); display: flex; align-items: center; gap: calc(var(--v) * 7); }
+.win-instr span { width: calc(var(--v) * 72); }
+.win-instr b { flex: 1; height: 100%; }
+body[data-look="system"] .prompt {
+  left: calc(var(--v) * 97); right: calc(var(--v) * 15); top: calc(var(--v) * 44); height: calc(var(--v) * 23); bottom: auto;
+  max-width: none; display: flex; align-items: center; gap: calc(var(--v) * 11); white-space: nowrap; overflow: hidden;
+  font-size: inherit; color: #000; background: none; padding: 0; z-index: 2;
+}
+body[data-look="system"] .prompt p { font-weight: 700; }
+body[data-look="system"] .prompt .dim { color: #555; font-weight: 400; font-size: inherit; }
+body[data-look="system"] .cur::after { content: "|"; font-weight: 400; }
+/* group boxes */
+.grp { margin: 0; padding: 0; border: 1px solid var(--w-sh); box-shadow: 1px 1px 0 var(--w-hi), inset 1px 1px 0 var(--w-hi); }
+.grp legend { margin-left: calc(var(--v) * 6); padding: 0 calc(var(--v) * 2); }
+.grp-cam  { left: calc(var(--v) * 11);  width: calc(var(--v) * 432); top: calc(var(--v) * 74); height: calc(var(--v) * 375); }
+.grp-info { left: calc(var(--v) * 450); right: calc(var(--v) * 11); top: calc(var(--v) * 74); height: calc(var(--v) * 212); padding: calc(var(--v) * 4) calc(var(--v) * 9); display: grid; align-content: start; gap: calc(var(--v) * 7); }
+.grp-res  { left: calc(var(--v) * 450); right: calc(var(--v) * 11); top: calc(var(--v) * 293); height: calc(var(--v) * 156); padding: calc(var(--v) * 6) calc(var(--v) * 9); display: grid; align-content: start; gap: calc(var(--v) * 7); }
+/* the live camera, 416 x 312 (4:3), inside 撮影画像 */
+body[data-look="system"] #stage {
+  left: calc(var(--v) * 19); top: calc(var(--v) * 92); width: calc(var(--v) * 416); height: calc(var(--v) * 312);
+  box-shadow: 0 0 0 1px var(--w-dk), 0 0 0 2px var(--w-sh);
+}
+.cam-cap { position: absolute; left: calc(var(--v) * 7); right: calc(var(--v) * 7); top: calc(var(--v) * 340); display: flex; gap: calc(var(--v) * 22); color: #333; }
+/* readings: label + value, then a segmented progress bar */
+#jbars { display: grid; gap: calc(var(--v) * 7); }
+body[data-look="system"] .rd { grid-template-columns: 1fr auto; row-gap: calc(var(--v) * 3); }
+body[data-look="system"] .rd b { font-weight: 400; font-variant-numeric: tabular-nums; }
+body[data-look="system"] .rd i { height: calc(var(--v) * 15); margin: 0; padding: calc(var(--v) * 2); }
+body[data-look="system"] .rd s { background: repeating-linear-gradient(90deg, #0a246a 0 calc(var(--v) * 7), transparent calc(var(--v) * 7) calc(var(--v) * 9)); }
+.grp-info .res { display: grid; gap: calc(var(--v) * 3); }
+.grp-info .res b { height: calc(var(--v) * 21); line-height: calc(var(--v) * 21); padding: 0 calc(var(--v) * 4); color: #b5161c; }
+/* matches: the previous visitors */
+.slot { display: grid; grid-template-columns: calc(var(--v) * 56) calc(var(--v) * 14) 1fr; align-items: center; column-gap: calc(var(--v) * 6); }
+.slot .ph { position: relative; height: calc(var(--v) * 40); background: #b9bec4; overflow: hidden; }
+.slot .ph img { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); object-fit: cover; }
+.slot .ph em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; color: #6b7076; }
+.slot .ph img:not([hidden]) + em { display: none; }
+.slot.first .ph { outline: 2px solid #c0181f; outline-offset: -2px; }
+.slot .fld { height: calc(var(--v) * 21); line-height: calc(var(--v) * 21); padding: 0 calc(var(--v) * 4); text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* status bar: the header text lives in it */
+.win-status { left: 0; right: 0; bottom: 0; height: calc(var(--v) * 20); background: var(--w-face); border-top: 1px solid var(--w-sh); box-shadow: inset 0 1px 0 var(--w-hi); }
+body[data-look="system"] .top { top: auto; bottom: 0; left: calc(var(--v) * 7); right: calc(var(--v) * 7); height: calc(var(--v) * 20); align-items: center; color: #000; z-index: 2; }
+/* text-only screens: a fixed-size modal dialog on the desktop, camera hidden */
+body[data-look="system"] .flash { background: #3a6ea5; }
+body[data-look="system"] .flash .dlg {
+  display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: calc(var(--v) * 312); height: calc(var(--v) * 132);
+  padding: calc(var(--v) * 32) calc(var(--v) * 11) 0 calc(var(--v) * 56);
+  background: var(--w-face); color: #000;
+  box-shadow: inset -1px -1px var(--w-dk), inset 1px 1px var(--w-lt), inset -2px -2px var(--w-sh), inset 2px 2px var(--w-hi), calc(var(--v) * 3) calc(var(--v) * 3) 0 rgba(0,0,0,0.35);
+}
+body[data-look="system"] .flash .dlg::before {
+  content: "Vérification / Verification"; position: absolute; left: 3px; right: 3px; top: 3px; height: calc(var(--v) * 18);
+  padding-left: calc(var(--v) * 5); display: flex; align-items: center; color: #fff; font-weight: 700;
+  background: linear-gradient(90deg, #0a246a, #a6caf0);
+}
+body[data-look="system"] .flash .dlg::after {
+  content: "OK"; position: absolute; left: 50%; bottom: calc(var(--v) * 11); transform: translateX(-50%);
+  width: calc(var(--v) * 75); height: calc(var(--v) * 23); display: grid; place-items: center;
+  box-shadow: inset -1px -1px var(--w-dk), inset 1px 1px var(--w-hi), inset -2px -2px var(--w-sh), inset 2px 2px var(--w-lt), 0 0 0 1px #000;
+}
+body[data-look="system"] #flash1 { font-weight: 700; position: relative; white-space: normal; }
+body[data-look="system"] #flash1::before {
+  content: "!"; position: absolute; left: calc(var(--v) * -42); top: calc(var(--v) * -6);
+  width: calc(var(--v) * 32); height: calc(var(--v) * 32); display: grid; place-items: center; border-radius: 50%;
+  background: #f2d21b; color: #000; font-weight: 900; font-size: calc(var(--v) * 18); box-shadow: 0 0 0 1px #000;
+}
+body[data-look="system"] #flash2 { margin-top: calc(var(--v) * 7); color: #333; }
+body[data-look="system"] #flash2.entry {
+  display: block; height: calc(var(--v) * 23); line-height: calc(var(--v) * 23); padding: 0 calc(var(--v) * 4); color: #000; background: #fff;
+  box-shadow: inset 1px 1px var(--w-sh), inset -1px -1px var(--w-hi), inset 2px 2px var(--w-dk), inset -2px -2px var(--w-lt);
+}
+/* start screen: Windows push button, 23 px tall */
+body[data-look="system"] .intro .start {
+  height: calc(var(--v) * 23); padding: 0 calc(var(--v) * 16); letter-spacing: 0; color: #000; background: var(--w-face); border: none;
+  box-shadow: inset -1px -1px var(--w-dk), inset 1px 1px var(--w-hi), inset -2px -2px var(--w-sh), inset 2px 2px var(--w-lt), 0 0 0 1px #000;
+}
+body[data-look="system"] .intro .start:hover, body[data-look="system"] .intro .start:focus-visible { background: var(--w-face); color: #000; }
+body[data-look="system"] .intro .start:active { box-shadow: inset 1px 1px var(--w-dk), inset -1px -1px var(--w-hi), 0 0 0 1px #000; }
+
+/* ---------- look switcher (outside the screen, same in every look) ---------- */
+.switch {
+  position: fixed; left: 14px; top: 50%; transform: translateY(-50%); z-index: 20;
+  display: grid; gap: 6px; font: 500 11px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: 0.08em;
+  opacity: 0.55; transition: opacity 0.2s;
+}
+.switch:hover { opacity: 1; }
+.switch.off { display: none; }
+.switch a { display: block; padding: 7px 10px; color: #bdbdb8; text-decoration: none; border: 1px solid #3a3a38; background: #000; text-shadow: none; }
+.switch a:hover { color: #fff; border-color: #777; }
+.switch a.on { color: #000; background: #e6e6e1; border-color: #e6e6e1; }
+
+
+/* =========================================================
+   START SCREENS (variants from the Codex sketches)
+   ========================================================= */
+.intro .art { position: absolute; inset: 0; }
+.ihead { display: none; }
+.intro .cap { position: absolute; left: 0; right: 0; bottom: calc(var(--v) * 112); text-align: center; letter-spacing: 0.06em; }
+
+/* head, LIGHT: the OLD start screen's scale and layout, with the head image */
+body[data-look="light"] .intro {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: clamp(11px, 1.6vh, 18px); letter-spacing: 0.03em;
+}
+body[data-look="light"] .intro[data-intro="head"] .ihead {
+  display: flex; justify-content: space-between; position: absolute; top: 3.2%; left: 4%; right: 4%;
+}
+body[data-look="light"] .intro[data-intro="head"] .cross,
+body[data-look="light"] .intro[data-intro="head"] .intro-no { display: none; }
+body[data-look="light"] .intro[data-intro="head"] .head { top: 42%; height: 40%; }
+body[data-look="light"] .intro .start {
+  font-size: 1.2em; letter-spacing: 0.08em; line-height: normal; padding: 1em 1.6em; bottom: 14%;
+}
+
+/* oval: passport alignment guide */
+.intro .oval { position: absolute; left: 50%; top: 43%; height: 62%; transform: translate(-50%, -50%); overflow: visible; }
+.intro .oval ellipse, .intro .oval path { fill: none; stroke: currentColor; stroke-width: 1; }
+.intro .oval text { fill: currentColor; font-size: 7px; letter-spacing: 0.1em; font-family: inherit; }
+
+/* faces: the averaged-faces dataset with an empty place for you (always on white, like the sketch) */
+body[data-look] .intro[data-intro="faces"] { background: #fff; color: #0b0b0b; --intro-bg: #fff; --intro-ink: #0b0b0b; text-shadow: none; }
+.fgrid {
+  position: absolute; left: 50%; top: calc(var(--v) * 28); transform: translateX(-50%);
+  width: calc(var(--v) * 228); display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--v) * 6) calc(var(--v) * 14);
+}
+.fgrid img { width: 100%; display: block; mix-blend-mode: multiply; }
+.fgrid .you { aspect-ratio: 260 / 330; position: relative; }
+.fgrid .you::before { content: ""; position: absolute; inset: 9% 8%; border: 1px dashed #888; border-radius: 50%; }
+.fgrid .you span { position: absolute; left: 0; right: 0; bottom: -2%; text-align: center; font-size: calc(var(--v) * 7); letter-spacing: 0.1em; color: #555; }
+
+/* boot: terminal start-up log + a face of 14 dots */
+.bootlog { position: absolute; top: calc(var(--v) * 24); left: calc(var(--v) * 16); margin: 0; font: inherit; white-space: pre; }
+.intro .dots { position: absolute; left: 50%; top: 48%; height: 40%; transform: translate(-50%, -50%); fill: currentColor; }
+body[data-look] .intro[data-intro="boot"] .start { border: none; padding: 0; background: none !important; color: var(--intro-ink) !important; }
+body[data-look] .intro[data-intro="boot"] .start::after { content: "█"; animation: blink 1s steps(1) infinite; margin-left: 0.2em; }
+
+/* eye: a closed eye and one question */
+.intro .eye { position: absolute; left: 50%; top: 44%; width: 16%; transform: translate(-50%, -50%); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.intro[data-intro="eye"] .cap { bottom: auto; top: 52%; }
+
+/* splash: the start window of the office software */
+.sw {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(var(--v) * 340);
+  background: #d4d0c8; color: #000; font-family: Tahoma, Verdana, sans-serif; font-size: calc(var(--v) * 11); line-height: calc(var(--v) * 13);
+  padding: calc(var(--v) * 22) calc(var(--v) * 11) calc(var(--v) * 11); text-align: left; text-shadow: none;
+  box-shadow: inset -1px -1px #404040, inset 1px 1px #dfdfdf, inset -2px -2px #808080, inset 2px 2px #fff, calc(var(--v) * 3) calc(var(--v) * 3) 0 rgba(0,0,0,0.3);
+}
+.sw-title { position: absolute; left: 3px; right: 3px; top: 3px; height: calc(var(--v) * 18); padding-left: calc(var(--v) * 5); display: flex; align-items: center; color: #fff; font-weight: 700; background: linear-gradient(90deg, #0a246a, #a6caf0); }
+.sw-grp { margin: calc(var(--v) * 4) 0 0; padding: calc(var(--v) * 6) calc(var(--v) * 9) calc(var(--v) * 9); border: 1px solid #808080; box-shadow: 1px 1px 0 #fff, inset 1px 1px 0 #fff;
+  display: grid; grid-template-columns: calc(var(--v) * 84) 1fr; grid-template-rows: auto auto 1fr; column-gap: calc(var(--v) * 11); row-gap: calc(var(--v) * 7); }
+.sw-grp legend { padding: 0 calc(var(--v) * 2); }
+.sw-photo { grid-row: 1 / 4; box-shadow: inset 1px 1px #808080, inset -1px -1px #fff; padding: 2px; }
+.sw-photo svg { display: block; width: 100%; }
+.sw-id, .sw-prog { display: grid; gap: calc(var(--v) * 3); }
+.sw-id b, .sw-prog i { height: calc(var(--v) * 21); line-height: calc(var(--v) * 21); padding: 0 calc(var(--v) * 4); background: #fff; font-weight: 400; text-align: right;
+  box-shadow: inset 1px 1px #808080, inset -1px -1px #fff, inset 2px 2px #404040, inset -2px -2px #dfdfdf; }
+.sw-prog i { display: block; height: calc(var(--v) * 15); padding: calc(var(--v) * 2); }
+.sw-prog s { display: block; height: 100%; width: 0; background: repeating-linear-gradient(90deg, #0a246a 0 calc(var(--v) * 7), transparent calc(var(--v) * 7) calc(var(--v) * 9)); animation: swload 3.2s steps(16) forwards; }
+@keyframes swload { to { width: 100%; } }
+body[data-look] .intro[data-intro="splash"] .start {
+  position: relative; left: auto; bottom: auto; top: auto; transform: none; display: block; margin: calc(var(--v) * 11) auto 0;
+  height: calc(var(--v) * 23); padding: 0 calc(var(--v) * 16); font: inherit; letter-spacing: 0; color: #000; background: #d4d0c8; border: none;
+  box-shadow: inset -1px -1px #404040, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf, 0 0 0 1px #000;
+}
+body[data-look] .intro[data-intro="splash"] .start:hover { background: #d4d0c8; color: #000; }
+
+/* =========================================================
+   RECEIPT: on screen + printed (thermal roll, 80 mm default)
+   ========================================================= */
+.receipt { max-height: 94%; overflow: hidden; font-size: calc(var(--v) * 8); line-height: 1.35; padding: calc(var(--v) * 14) calc(var(--v) * 18); white-space: normal; font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.receipt pre { margin: 0; font: inherit; white-space: pre; }
+.receipt img { display: block; width: 62%; margin: 0.8em auto 0.4em; image-rendering: pixelated; }
+
+@media print {
+  @page { margin: 0; }
+  html, body { background: #fff !important; height: auto !important; overflow: visible !important; display: block !important; }
+  body > *:not(.screen) { display: none !important; }
+  .screen { position: static !important; width: auto !important; aspect-ratio: auto !important; background: #fff !important; overflow: visible !important; }
+  .screen > *:not(.receipt) { display: none !important; }
+  .receipt {
+    position: static !important; transform: none !important; max-height: none !important; overflow: visible !important;
+    width: var(--paper, 72mm); margin: 0; padding: 2mm 0 14mm; box-shadow: none !important;
+    background: #fff !important; color: #000 !important; font-size: 8.6pt; line-height: 1.3;
+  }
+  .receipt img { width: 100%; margin: 3mm 0 1.5mm; }
+}
+
+/* switch: second group for the start screens */
+.switch .sw-h { margin-top: 8px; color: #6c6c68; font-size: 9px; letter-spacing: 0.12em; padding: 0 2px; }
+.switch a[data-i] { cursor: pointer; }
+
+/* fixes: receipt always on top; nothing but the receipt prints */
+.receipt { z-index: 8; }
+@media print {
+  .screen::before, .screen::after { display: none !important; content: none !important; }
+}
+body[data-look="light"] .intro .intro-no { font-size: inherit; }
+.fgrid .you span { bottom: -10%; }
+
+
+/* =========================================================
+   OPENING SEQUENCE (js/intro.js): the watching eye
+   ========================================================= */
+.intro[data-intro="seq"] .start { display: none; }
+.intro[data-intro="seq"] { cursor: none; }
+.seq-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.seq-boot, .seq-text, .seq-debug { position: absolute; margin: 0; color: var(--intro-ink); z-index: 1; }
+.seq-boot { top: calc(var(--v) * 24); left: calc(var(--v) * 16); white-space: pre; font: inherit; transition: opacity 0.5s; }
+.seq-text { left: 0; right: 0; bottom: calc(var(--v) * 72); text-align: center; letter-spacing: 0.06em; min-height: 1.2em; }
+.seq-debug { top: calc(var(--v) * 6); right: calc(var(--v) * 8); font: 11px/1.3 "IBM Plex Mono", monospace; opacity: 0.7; }
+body[data-look="dark"] .intro[data-intro="seq"], body[data-look="green"] .intro[data-intro="seq"] { font-family: "VT323", monospace; font-size: calc(var(--v) * 18); line-height: calc(var(--v) * 20); }
+body[data-look="light"] .intro[data-intro="seq"] { font-family: "IBM Plex Mono", monospace; font-size: calc(var(--v) * 11); line-height: calc(var(--v) * 16); letter-spacing: 0.04em; }
+body[data-look="system"] .intro[data-intro="seq"] { font-family: Tahoma, Verdana, sans-serif; font-size: calc(var(--v) * 11); line-height: calc(var(--v) * 13); }
+body[data-look="system"] .intro[data-intro="seq"] .cur::after { content: "_"; }
+/* SYSTEM: the standby screen still sits inside its program window */
+body[data-look="system"] .intro[data-intro="seq"]::before {
+  content: "Vérification d’identité — Veille / Standby"; position: absolute; left: 0; right: 0; top: 0; z-index: 2;
+  height: calc(var(--v) * 18); padding-left: calc(var(--v) * 5); display: flex; align-items: center;
+  color: #fff; font-weight: 700; background: linear-gradient(90deg, #0a246a, #a6caf0);
+}
+
+
+/* grain layer over the text-only screens */
+.grain { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
+.grain[hidden] { display: none; }
+
+/* LIGHT: dark text on light, like the opening sequence (bands, text screens, readings) */
+body[data-look="light"] { --wt: #0b0b0b; --wt-dim: rgba(11, 11, 11, 0.5); --paper: #e8e7e2; }
+body[data-look="light"] .screen { background: var(--paper); color: var(--wt); }
+body[data-look="light"] .screen::before { background: var(--paper); }
+body[data-look="light"] .screen::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--rh) * 2); background: var(--paper); z-index: 1;
+}
+body[data-look="light"] .readout { z-index: 2; }
+body[data-look="light"] .rd i { background: rgba(11, 11, 11, 0.18); }
+body[data-look="light"] .flash { background: var(--paper); color: var(--wt); }
+
+/* the grain sits over everything, receipt included; the start screen draws its own */
+.grain { z-index: 10; }
+.intro { z-index: 11 !important; }
+
+/* the earlier lines of a text screen, kept above and dimmed */
+.flash .prev p { margin: 0; opacity: 0.4; }
+body[data-look="dark"] .flash .prev p, body[data-look="green"] .flash .prev p { line-height: var(--rh); }
+body[data-look="light"] .flash .prev .pl1 { font-size: calc(var(--v) * 16); line-height: calc(var(--v) * 20); font-weight: 500; }
+body[data-look="light"] .flash .prev .pl2, body[data-look="light"] .flash .prev .gap { font-size: calc(var(--v) * 11); line-height: var(--rh); }
+
+/* opening sequence: the text sits right under the small eye (like the EYE screen), under the grid when the faces are there */
+.intro[data-intro="seq"] .seq-text { bottom: auto; top: 53%; }
+.intro[data-intro="seq"][data-stage="near"] .seq-text { top: auto; bottom: calc(var(--v) * 40); }
+
+
+/* =========================================================
+   ONE TEXT STYLE (Kai, 29 Nov): every line looks like the boot lines:
+   same face, same size, same weight, full colour, no dimming.
+   dark/green: VT323 18/20 · light: Plex Mono 11/16 · system: Tahoma 11/13
+   ========================================================= */
+body[data-look="dark"]  { --dim: var(--fg); }
+body[data-look="green"] { --dim: var(--fg); }
+body[data-look="light"] { --paper: #ffffff; --wt: #0b0b0b; --wt-dim: #0b0b0b; --intro-bg: #ffffff; }
+
+body[data-look] .prompt p, body[data-look] .prompt .dim,
+body[data-look] .flash p, body[data-look] .flash .prev p,
+body[data-look] .rd span, body[data-look] .rd b,
+body[data-look] .seq-text, body[data-look] .seq-boot, body[data-look] .fkeys, body[data-look] .tframe span {
+  font-family: inherit; font-size: inherit; line-height: inherit; font-weight: 400; letter-spacing: inherit;
+  color: inherit; opacity: 1;
+}
+body[data-look] .flash .prev p { opacity: 1; }
+
+body[data-look="light"] .screen, body[data-look="light"] .intro[data-intro="seq"] {
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: calc(var(--v) * 11); line-height: calc(var(--v) * 16); letter-spacing: 0.04em;
+}
+/* light: header and instruction share the top band, each one 16 px row */
+body[data-look="light"] .top { top: calc(var(--v) * 8); color: var(--wt); }
+body[data-look="light"] .prompt { top: calc(var(--v) * 24); line-height: calc(var(--v) * 16); gap: calc(var(--v) * 11); }
+body[data-look="light"] #flash2.entry { font-size: inherit; line-height: inherit; }
+body[data-look="light"] .flash { padding: calc(var(--v) * 24) var(--m); }
+body[data-look="dark"] .flash p, body[data-look="green"] .flash p { color: var(--fg); }
+/* system: the program's chrome stays Windows; the machine's own lines are plain */
+body[data-look="system"] .prompt p, body[data-look="system"] .prompt .dim, body[data-look="system"] #flash1, body[data-look="system"] #flash2 { font-weight: 400; color: #000; }
+body[data-look] .top { font-family: inherit; font-size: inherit; line-height: inherit; font-weight: 400; letter-spacing: inherit; opacity: 1; }
+body[data-look] #flash1, body[data-look] #flash2, body[data-look="light"] #flash1 { font-size: inherit; line-height: inherit; font-weight: 400; }
+
+/* print: the photo is exactly the printer's width (576 dots on 80 mm), one dot per pixel */
+@media print { .receipt img { width: 100% !important; margin: 3mm 0 1.5mm !important; image-rendering: pixelated; } .receipt { padding: 2mm 0 14mm !important; line-height: 1.3 !important; } }
