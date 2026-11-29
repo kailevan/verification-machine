@@ -114,8 +114,11 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
   }
   function clearText() { ++typeToken; textEl.textContent = ""; textEl.classList.remove("cur"); }
 
+  let stageAt = 0;
   function setStage(s) {
     if (s === stage) return;
+    if (performance.now() - stageAt < 3500) return;   // give every line time to be read
+    stageAt = performance.now();
     stage = s;
     host.dataset.stage = s;
     if (s === "near") typeText("PLEASE TAKE A SEAT.", false);

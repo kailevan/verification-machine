@@ -116,7 +116,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // every text types at the same speed as the boot lines of the opening sequence
 const TYPE_MS = 14, LINE_MS = 120;
 // time to read and to understand: how long text screens stay, and the shortest any round may last
-const HOLD = { instruction: 2400, feedback: 2600 };
+const readTime = (...t) => Math.max(2800, 1600 + t.join(" ").length * 60);   // ms to read a text screen
 const MIN_ROUND = { still: 6000, blink: 6000, smile: 5000 };
 const atLeast = (ms, ...waits) => Promise.all([sleep(ms), ...waits]);
 let sayToken = 0;
@@ -188,7 +188,7 @@ function terminalOff() {
 async function instruct(a, b = "") {
   if (!L) return say(a, b);
   await terminal(a, b, true);
-  await sleep(HOLD.instruction);
+  await sleep(readTime(a, b));
   terminalOff();
   ++sayToken;
   line1.textContent = a;
@@ -200,13 +200,13 @@ async function notice(a, b = "") {
   if (!L) return say(a, b);
   sound?.blip();
   await terminal(a, b, true);
-  await sleep(HOLD.feedback);   // stays on: the next instruction continues on the same screen
+  await sleep(readTime(a, b));   // stays on: the next instruction continues on the same screen
 }
 async function verdict(a, b = "") {
   sound?.deny();
   if (!L) return say(a, b);
   await terminal(a, b, true);
-  await sleep(HOLD.feedback);   // stays on: what comes next continues on the same screen
+  await sleep(readTime(a, b));   // stays on: what comes next continues on the same screen
 }
 
 // ---------- measurements ----------
@@ -719,8 +719,7 @@ function holdFor(pred, ms) {
 async function runTests() {
   if (L) {
     await terminal("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
-    await until(() => !!face);
-    await sleep(1200);
+    await atLeast(readTime("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera."), until(() => !!face));
     if (LOOK === "system") searchMatches();
   } else {
     await say("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
@@ -768,7 +767,7 @@ async function runTests() {
   await sleep(L ? 400 : 2200);
 
   highlight = null;
-  if (L) { await terminal("FINAL VERIFICATION.", "", true); await sleep(1400); }
+  if (L) { await terminal("FINAL VERIFICATION.", "", true); await sleep(readTime("FINAL VERIFICATION.")); }
   else { await say("FINAL VERIFICATION."); await sleep(1200); }
   let name;
   if (L) {
@@ -779,7 +778,7 @@ async function runTests() {
     for (let i = 0; i < 6; i++) { $("flash1").textContent += " ."; await sleep(500); }
     if ($("jv-res")) $("jv-res").textContent = "ÉCHEC / FAILED";
     await terminal("RESPONSE CANNOT BE VERIFIED.", "No matching record exists.", true);
-    await sleep(2200);
+    await sleep(readTime("RESPONSE CANNOT BE VERIFIED.", "No matching record exists."));
     terminalOff();
     await sleep(400);
   } else {

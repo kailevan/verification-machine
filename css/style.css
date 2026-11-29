@@ -633,3 +633,14 @@ body[data-look] #flash1, body[data-look] #flash2, body[data-look="light"] #flash
 
 /* print: the photo is exactly the printer's width (576 dots on 80 mm), one dot per pixel */
 @media print { .receipt img { width: 100% !important; margin: 3mm 0 1.5mm !important; image-rendering: pixelated; } .receipt { padding: 2mm 0 14mm !important; line-height: 1.3 !important; } }
+
+/* fix: no element of a look may set its own text size (light instruction band and log lines were larger) */
+body[data-look="light"] .prompt,
+body[data-look="light"] .flash .prev .pl1, body[data-look="light"] .flash .prev .pl2, body[data-look="light"] .flash .prev .gap,
+body[data-look="light"] #flash1, body[data-look="light"] #flash2, body[data-look="light"] #flash2.entry {
+  font-size: calc(var(--v) * 11); line-height: calc(var(--v) * 16); font-weight: 400;
+}
+body[data-look="dark"] .prompt, body[data-look="dark"] .flash .prev p, body[data-look="dark"] #flash1, body[data-look="dark"] #flash2,
+body[data-look="green"] .prompt, body[data-look="green"] .flash .prev p, body[data-look="green"] #flash1, body[data-look="green"] #flash2 {
+  font-size: calc(var(--v) * 18); line-height: calc(var(--v) * 20); font-weight: 400;
+}
