@@ -1,0 +1,68 @@
+/* =========================================================
+   V2 (?look=v2), group feedback 30 Nov.
+   The LIGHT layout (top band, full-width camera, bottom band) in green phosphor on black.
+   ONE text style, bigger: a pixel font in 40-column mode (Apple II / C64 / Teletext), 16 v per letter,
+   24 v rows. Its pixels are 2 v, the same size as the pixels of the eye (320 x 240).
+   Titles and text screens are centred.
+   ?font=c64 (Press Start 2P, default) | silk (Silkscreen) | vt (VT323)
+   ========================================================= */
+body[data-v2] {
+  --pix: "Press Start 2P", monospace;
+  --g: rgb(150, 255, 150);
+  --paper: #000; --wt: var(--g); --wt-dim: var(--g);
+  --intro-bg: #000; --intro-ink: var(--g);
+  --rh: calc(var(--v) * 24); --m: calc(var(--v) * 16);
+}
+body[data-v2][data-font="silk"] { --pix: "Silkscreen", monospace; }
+body[data-v2][data-font="vt"]   { --pix: "VT323", monospace; }
+
+/* one size for every line on the screen (the receipt keeps its own printer font) */
+body[data-v2] .screen,
+body[data-v2] .screen :not(.receipt, .receipt *) {
+  font-family: var(--pix) !important; font-size: calc(var(--v) * 16) !important; line-height: calc(var(--v) * 24) !important;
+  letter-spacing: 0 !important; font-weight: 400 !important;
+}
+body[data-v2][data-font="vt"] .screen, body[data-v2][data-font="vt"] .screen :not(.receipt, .receipt *) { font-size: calc(var(--v) * 26) !important; }
+body[data-v2] .screen { background: #000; color: var(--g); -webkit-font-smoothing: none; }
+
+/* top band, 80 v: header row, then the instruction centred on two rows */
+body[data-v2] .screen::before { height: calc(var(--v) * 80); background: #000; }
+body[data-v2] .top { top: calc(var(--v) * 6); left: var(--m); right: var(--m); height: var(--rh); color: var(--g); }
+body[data-v2] .prompt {
+  top: calc(var(--v) * 30); left: var(--m); right: var(--m);
+  display: block; text-align: center; white-space: nowrap; overflow: hidden; color: var(--g);
+}
+body[data-v2] .prompt p { display: block; }
+/* camera: 80 v to 424 v */
+body[data-v2] #stage { top: calc(var(--v) * 80); height: calc(var(--v) * 344); }
+/* bottom band, 56 v: the four readings on a 2 x 2 grid */
+body[data-v2] .screen::after { height: calc(var(--v) * 56); background: #000; }
+body[data-v2] .readout {
+  grid-template-columns: repeat(2, calc(var(--v) * 296)); column-gap: var(--m);
+  top: calc(var(--v) * 428); color: var(--g);
+}
+body[data-v2] .rd i { background: rgba(150, 255, 150, 0.25); margin-top: 0; height: calc(var(--v) * 2); }
+body[data-v2] .rd s { background: var(--g); }
+
+/* text-only screens: centred both ways, the previous block kept above */
+body[data-v2] .flash {
+  background: #000; color: var(--g);
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; padding: var(--rh) calc(var(--v) * 32);
+}
+body[data-v2] .flash p { text-wrap: balance; max-width: 100%; }
+body[data-v2] .flash .prev { margin-bottom: 0; }
+body[data-v2] #flash2.entry {
+  display: inline-block; min-width: calc(var(--v) * 320); margin-top: var(--rh);
+  border-bottom: calc(var(--v) * 2) solid var(--g);
+}
+
+/* opening sequence: the canvas is a real 320 x 240 screen, shown with hard pixels */
+body[data-v2] .seq-cv { image-rendering: pixelated; }
+body[data-v2] .seq-boot { color: var(--g); }
+
+/* the receipt is printed, never shown on screen */
+@media screen { body[data-v2] .receipt { display: none !important; } }
+
+body[data-v2] .crt { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.5) 100%); display: block; }
+body[data-v2] #clock { display: none; }

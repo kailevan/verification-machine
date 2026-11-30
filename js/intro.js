@@ -17,7 +17,11 @@ const PAL = {
   dark:   { bg: "#000000", ink: [150, 255, 150], faces: "glow", glow: 7 },
   green:  { bg: "rgb(120,250,120)", ink: [6, 43, 10], faces: "ink", glow: 0 },
   system: { bg: "#d4d0c8", ink: [0, 0, 0], faces: "ink", glow: 0 },
+  // V2: drawn on a real 320 x 240 screen, then every pixel is either ink or black (ordered dither)
+  v2:     { bg: "#000000", ink: [150, 255, 150], faces: "glow", glow: 0, pixel: true },
 };
+const PIX_W = 320, PIX_H = 240;
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => ((b + 0.5) / 16) * 255);
 
 // how big the face is in the camera frame (share of the frame height)
 const NEAR = 0.17;      // standing in front of the screen
@@ -28,7 +32,7 @@ const LOSE_MS = 1500;   // how long nobody must be seen before going back to idl
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createIntro({ host, look, getFace, sound, ensureCamera, subjectNo, onFile, debug, onDone }) {
+export function createIntro({ host, look, getFace, sound, ensureCamera, subjectNo, onFile, debug, onDone, visitors = [] }) {
   const P = PAL[look] || PAL.light;
   const ink = (a = 1) => `rgba(${P.ink.join(",")},${a})`;
 
@@ -44,6 +48,7 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
 
   let W = 0, H = 0, dpr = 1;
   function fit() {
+    if (P.pixel) { dpr = 1; W = cv.width = PIX_W; H = cv.height = PIX_H; return; }
     dpr = window.devicePixelRatio || 1;
     const r = host.getBoundingClientRect();
     W = cv.width = Math.max(1, Math.round(r.width * dpr));
@@ -66,14 +71,46 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     return c;
   });
 
-  // ---------- the 8 averaged faces, re-inked for the palette ----------
-  const faces = [1, 2, 3, 4, 6, 7, 8, 9].map((n) => {
+  // ---------- the 8 faces: the people who sat here before (V2), filled up with the averaged faces ----------
+  const srcs = [...visitors.map((v) => ({ src: v, photo: true })), ...[1, 2, 3, 4, 6, 7, 8, 9].map((n) => ({ src: `assets/faces/f${n}.png` }))].slice(0, 8);
+  const faces = srcs.map(({ src, photo }) => {
     const o = { c: null };
     const img = new Image();
-    img.onload = () => { o.c = tint(img); };
-    img.src = `assets/faces/f${n}.png`;
+    img.onload = () => { o.c = P.pixel ? pixelFace(img, photo) : tint(img); };
+    img.src = src;
     return o;
   });
+  // V2: the face cropped to its grid cell, at screen resolution, dithered to ink dots (an ID photo on an old monitor)
+  function pixelFace(img, photo) {
+    const ch = Math.round(PIX_H * 0.25), cw = Math.round(ch * (260 / 330));
+    const c = document.createElement("canvas");
+    c.width = cw; c.height = ch;
+    const x = c.getContext("2d");
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const sc = Math.max(cw / iw, ch / ih);
+    x.drawImage(img, (cw - iw * sc) / 2, (ch - ih * sc) / 2, iw * sc, ih * sc);
+    const im = x.getImageData(0, 0, cw, ch), d = im.data;
+    const lum = new Float32Array(cw * ch);
+    let lo = 255, hi = 0;
+    for (let i = 0; i < cw * ch; i++) { lum[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114; lo = Math.min(lo, lum[i]); hi = Math.max(hi, lum[i]); }
+    const bgMask = new Uint8Array(cw * ch);
+    for (let i = 0; i < cw * ch; i++) {
+      if (!photo && lum[i] > 238) bgMask[i] = 1;                  // the averaged faces sit on white: drop it
+      lum[i] = ((lum[i] - lo) / Math.max(1, hi - lo)) * 255;      // stretch the contrast
+    }
+    const add = (px, py, e) => { if (px >= 0 && px < cw && py < ch) lum[py * cw + px] += e; };
+    for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {   // Atkinson, like the receipt photo
+      const i = py * cw + px, old = lum[i], nv = old < 128 ? 0 : 255, e = (old - nv) / 8;
+      lum[i] = nv;
+      add(px + 1, py, e); add(px + 2, py, e); add(px - 1, py + 1, e); add(px, py + 1, e); add(px + 1, py + 1, e); add(px, py + 2, e);
+    }
+    for (let i = 0; i < cw * ch; i++) {
+      const on = lum[i] > 127 && !bgMask[i];
+      d[i * 4] = P.ink[0]; d[i * 4 + 1] = P.ink[1]; d[i * 4 + 2] = P.ink[2]; d[i * 4 + 3] = on ? 255 : 0;
+    }
+    x.putImageData(im, 0, 0);
+    return c;
+  }
   function tint(img) {
     const c = document.createElement("canvas");
     c.width = img.naturalWidth;
@@ -239,7 +276,7 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     const n = st.noise;
     if (n <= 0.01) return;
     g.save();
-    g.globalAlpha = 0.28 * n;
+    g.globalAlpha = (P.pixel ? 0.1 : 0.28) * n;   // V2: after the 1-bit pass, this is a sparse speckle
     const tile = tiles[(now / 40 | 0) % tiles.length];
     const s = 160 * Math.max(1, dpr * 1.2);
     const ox = Math.random() * s, oy = Math.random() * s;
@@ -261,6 +298,17 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     }
   }
 
+  // every pixel becomes ink or black, with a 4 x 4 ordered dither for the in-between values
+  function quantize() {
+    const im = g.getImageData(0, 0, W, H), d = im.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      const on = d[i + 1] > BAYER[(x & 3) + (y & 3) * 4];   // green channel = ink strength
+      d[i] = on ? P.ink[0] : 0; d[i + 1] = on ? P.ink[1] : 0; d[i + 2] = on ? P.ink[2] : 0; d[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+  }
+
   function frame(now) {
     if (!alive) return;
     update(now);
@@ -277,16 +325,17 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
         const fc = faces[k];
         const a = clamp(st.facesA * 1.7 - k * 0.09, 0, 1);
         k++;
-        if (fc.c && a > 0) { g.globalAlpha = a; g.drawImage(fc.c, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h); }
+        if (fc.c && a > 0) { g.globalAlpha = a; g.imageSmoothingEnabled = !P.pixel; g.drawImage(fc.c, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h); }
       });
       g.globalAlpha = 1;
     }
-    const big = W * 0.17, small = mid.w * 0.95;
+    const big = W * (P.pixel ? 0.2 : 0.17), small = mid.w * 0.95;
     const ew = small + (big - small) * st.size;
     const cy = mid.y + (H * 0.44 - mid.y) * st.size;
     drawEye(W / 2, cy, ew, st.open * blinkFactor(now));
     g.shadowBlur = 0;
     drawNoise(now);
+    if (P.pixel) quantize();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

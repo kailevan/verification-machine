@@ -24,8 +24,14 @@ const INK = "230,236,228";
 // ---------- looks: ?look=current | dark | light | green  (key L cycles) ----------
 const LOOK_ORDER = ["current", "dark", "light", "green", "system"];
 const PARAMS = new URLSearchParams(location.search);
-const wantedLook = PARAMS.get("look") === "japan" ? "system" : PARAMS.get("look");   // old links keep working
+// V2 (group feedback, 30 Nov): the LIGHT layout in green phosphor, one big pixel font (40 columns), centred text,
+// emotional questions instead of physical tests, eye close-ups, previous visitors in the faces grid, a closing screen.
+const V2 = PARAMS.get("look") === "v2";
+const wantedLook = PARAMS.get("look") === "japan" ? "system" : V2 ? "light" : PARAMS.get("look");   // old links keep working
 const LOOK = LOOK_ORDER.includes(wantedLook) ? wantedLook : "light";   // only DARK and LIGHT are offered now (the others still open by URL)
+const FONTS = { c64: '"Press Start 2P"', silk: '"Silkscreen"', vt: '"VT323"' };   // V2 type: ?font=c64 (default) | silk | vt
+const FONT = FONTS[PARAMS.get("font")] ? PARAMS.get("font") : "c64";
+const LANG = PARAMS.get("lang") === "fr" ? "fr-FR" : "en-GB";   // speech recognition language for the V2 question
 
 // start screens (built from the Codex sketches in visuals/start_screens), one default per look
 const INTROS = ["seq", "head", "oval", "faces", "boot", "eye", "splash"];
@@ -40,7 +46,11 @@ const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const AUTO_PRINT = PARAMS.get("print") === "1" || (LOCAL && PARAMS.get("print") !== "0");
 document.documentElement.style.setProperty("--paper", PAPER === 58 ? "48mm" : "72mm");
 if (LOOK !== "current") document.body.dataset.look = LOOK;   // the old demo stays untouched
-document.querySelector(`#switch [data-l="${LOOK}"]`)?.classList.add("on");
+if (V2) {
+  document.body.dataset.v2 = ""; document.body.dataset.font = FONT;
+  document.querySelector(".top span").textContent = "VERIFICATION UNIT";   // 40 columns: the header must fit one row
+}
+document.querySelector(`#switch [data-l="${V2 ? "v2" : LOOK}"]`)?.classList.add("on");
 document.querySelectorAll("#switch [data-i]").forEach((a) => {
   a.href = `?look=${LOOK === "current" ? "light" : LOOK}&intro=${a.dataset.i}`;
   if (LOOK !== "current" && a.dataset.i === INTRO) a.classList.add("on");
@@ -87,12 +97,13 @@ const LOOKS = {
   // 2000s office face-matching software: colour low-res webcam, red/blue boxes, X on the eyes
   system: { bg: "#d4d0c8", ink: "0,0,0", numInk: "#000", cam: "none", tint: null, dim: 0, grain: 0, glow: false, split: false },
 };
-const L = LOOKS[LOOK] || null;
+const L = V2 ? { ...LOOKS.dark, glow: false } : LOOKS[LOOK] || null;   // V2 draws the camera like DARK (green phosphor)
+const LT = LOOK === "light" && !V2;   // the light look's own drawing (white dots, grotesque numbers)
 // machine sounds for the new looks, the whole way through (hum, typing, verdict tones, shutter)
 const sound = L ? createSound() : null;
 // TV grain on every text-only screen, in the look's ink colour
 const GRAIN_INK = { dark: [150, 255, 150], light: [11, 11, 11], green: [6, 43, 10], system: [0, 0, 0] };
-const grain = L ? createGrain($("grain"), GRAIN_INK[LOOK], LOOK === "system" ? 0.14 : 0.26) : null;
+const grain = L ? createGrain($("grain"), V2 ? GRAIN_INK.dark : GRAIN_INK[LOOK], V2 ? 0.55 : LOOK === "system" ? 0.14 : 0.26, V2) : null;
 grain?.show();   // the noise stays on the whole time, over the full screen
 
 // 16 points, numbered 0-15 like the moodboard (forehead, brows, eyes, cheeks, nose, mouth, jaw, chin)
@@ -116,8 +127,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // every text types at the same speed as the boot lines of the opening sequence
 const TYPE_MS = 14, LINE_MS = 120;
 // time to read and to understand: how long text screens stay, and the shortest any round may last
-const readTime = (...t) => Math.max(2800, 1600 + t.join(" ").length * 60);   // ms to read a text screen
-const MIN_ROUND = { still: 6000, blink: 6000, smile: 5000 };
+// V2 is about a third faster (feedback: "the time between texts is sometimes a little too long")
+const readTime = V2
+  ? (...t) => Math.max(2000, 1100 + t.join(" ").length * 45)
+  : (...t) => Math.max(2800, 1600 + t.join(" ").length * 60);   // ms to read a text screen
+const MIN_ROUND = V2 ? { still: 4500, blink: 4500, smile: 4000 } : { still: 6000, blink: 6000, smile: 5000 };
 const atLeast = (ms, ...waits) => Promise.all([sleep(ms), ...waits]);
 let sayToken = 0;
 function caretOn(el) {
@@ -167,7 +181,7 @@ async function terminal(a, b = "", append = false) {
       prev.append(p);
     }
     prev.append(Object.assign(document.createElement("p"), { className: "gap", innerHTML: "&nbsp;" }));
-    while (prev.children.length > 6) prev.firstChild.remove();   // keep the last two blocks
+    while (prev.children.length > (V2 ? 3 : 6)) prev.firstChild.remove();   // keep the last two blocks (V2, centred: one)
   } else prev.replaceChildren();
   line1.textContent = "";
   line2.textContent = "";
@@ -361,6 +375,13 @@ function drawCameraLook() {
   ctx.drawImage(video, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = "none";
+  camFx(RW);
+  ctx.restore();
+}
+
+// tint, lift, dim and grain over the camera area (shared by the face view and the eye views)
+function camFx(RW) {
+  ctx.save();
   if (L.tint) {
     ctx.globalCompositeOperation = "multiply";
     ctx.fillStyle = L.tint;
@@ -386,12 +407,55 @@ function drawCameraLook() {
   ctx.restore();
 }
 
+// ---------- V2 eye views: one huge close-up of the visitor's own eye, or a wall of the same eye ----------
+let viewMode = "face";    // "face" | "eye" | "eyes"
+let eyeCrop = null;       // smoothed crop in video pixels
+const eyePx = document.createElement("canvas");   // the eye is drawn at 320 px wide, then blown up with hard pixels
+function drawEyeView() {
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  const grid = viewMode === "eyes" ? { c: 4, r: 3 } : { c: 1, r: 1 };
+  const cw = W / grid.c, chh = H / grid.r;
+  const a = face[33], b = face[133], c = face[468];   // corners and iris of one eye
+  const ew = Math.hypot((a.x - b.x) * vw, (a.y - b.y) * vh);
+  const sw = ew * (viewMode === "eye" ? 2.4 : 2.3), sh = sw * (chh / cw);
+  const t = { x: c.x * vw - sw / 2, y: c.y * vh - sh / 2, w: sw, h: sh };
+  if (!eyeCrop || eyeCrop.mode !== viewMode) eyeCrop = { ...t, mode: viewMode };
+  for (const k of ["x", "y", "w", "h"]) eyeCrop[k] += (t[k] - eyeCrop[k]) * 0.2;
+  const pw = 320, ph = Math.round((320 * H) / W);
+  if (eyePx.width !== pw || eyePx.height !== ph) { eyePx.width = pw; eyePx.height = ph; }
+  const e = eyePx.getContext("2d");
+  const pcw = pw / grid.c, pch = ph / grid.r;
+  e.save();
+  e.fillStyle = L.bg;
+  e.fillRect(0, 0, pw, ph);
+  e.filter = "grayscale(1) contrast(1.9) brightness(0.95)";
+  for (let r = 0; r < grid.r; r++) for (let q = 0; q < grid.c; q++) {
+    e.save();
+    e.translate(q * pcw + pcw, r * pch);
+    e.scale(-1, 1);                                     // mirrored, like the face view
+    e.drawImage(video, eyeCrop.x, eyeCrop.y, eyeCrop.w, eyeCrop.h, 0, 0, pcw, pch);
+    e.restore();
+  }
+  e.restore();
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(eyePx, 0, 0, W, H);
+  ctx.restore();
+  camFx(W);
+  if (grid.c > 1) {                                    // black gutters between the cells, 2 virtual px
+    const gw = Math.max(1, (W / 640) * 2);
+    ctx.fillStyle = L.bg;
+    for (let q = 1; q < grid.c; q++) ctx.fillRect(q * cw - gw / 2, 0, gw, H);
+    for (let r = 1; r < grid.r; r++) ctx.fillRect(0, r * chh - gw / 2, W, gw);
+  }
+}
+
 let smooth = null;   // smoothed screen positions of the 16 points
 function numberedDot(x, y, n, hot) {
   const r = (hot ? 9.5 : 7.5) * u;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
-  if (LOOK === "light") {              // light: white disc, black number (moodboard 5)
+  if (LT) {                            // light: white disc, black number (moodboard 5)
     ctx.fillStyle = hot ? "#0b0b0b" : "#fff";
     ctx.fill();
     ctx.fillStyle = hot ? "#fff" : L.numInk;
@@ -402,7 +466,7 @@ function numberedDot(x, y, n, hot) {
     ctx.fillStyle = L.numInk;
   }
   ctx.shadowBlur = 0;
-  const lt = LOOK === "light";
+  const lt = LT;
   ctx.font = `${lt ? 600 : 500} ${(lt ? 8 : 9) * u}px ${lt ? '"Helvetica Neue", Helvetica, Arial, sans-serif' : '"IBM Plex Mono", monospace'}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -524,6 +588,7 @@ async function searchMatches() {
 
 function drawLook() {
   if (LOOK === "system") return drawSystem();
+  if (V2 && viewMode !== "face" && face) { smooth = null; return drawEyeView(); }
   drawCameraLook();
   if (!face) { smooth = null; return; }
   const pts = DOTS.map((i) => proj(face[i]));
@@ -558,7 +623,7 @@ function drawLook() {
     const x = (L.split ? p.x + RW : p.x) + 18 * u;
     ctx.shadowBlur = L.glow ? 8 * u : 0;
     ctx.fillStyle = `rgb(${L.ink})`;
-    ctx.font = LOOK === "light" ? `500 ${12 * u}px "Helvetica Neue", Helvetica, Arial, sans-serif` : `${20 * u}px "VT323", monospace`;
+    ctx.font = LT ? `500 ${12 * u}px "Helvetica Neue", Helvetica, Arial, sans-serif` : V2 ? `${20 * u}px ${FONTS[FONT]}, monospace` : `${20 * u}px "VT323", monospace`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(v.toFixed(2), x, p.y);
@@ -717,6 +782,7 @@ function holdFor(pred, ms) {
 }
 
 async function runTests() {
+  if (V2) return runTestsV2();
   if (L) {
     await terminal("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
     await atLeast(readTime("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera."), until(() => !!face));
@@ -797,6 +863,201 @@ async function runTests() {
   showReceipt(name);
 }
 
+// ---------- V2: fewer physical tests, more psyche ----------
+async function runTestsV2() {
+  await terminal("IDENTITY VERIFICATION REQUIRED.", "Please remain seated.");
+  await atLeast(readTime("IDENTITY VERIFICATION REQUIRED.", "Please remain seated."), until(() => !!face));
+  await sleep(300);
+
+  // stillness, watched as a wall of the visitor's own eye
+  viewMode = "eyes";
+  await instruct("PLEASE REMAIN STILL.", "Measuring stability.");
+  await atLeast(MIN_ROUND.still, until(holdFor(() => face && stab > 0.8, 2500)));
+  await notice("STABILITY CONFIRMED.", "Subject is sufficiently still.");
+  viewMode = "face";
+  await sleep(200);
+
+  highlight = "mouth";
+  await instruct("SMILE LIKE YOU MEAN IT.");
+  await atLeast(MIN_ROUND.smile, until(holdFor(() => smile() > 0.5, 1000)));
+  await verdict("INSINCERITY DETECTED.", "Please attempt again.");
+  await sleep(250);
+  await instruct("SMILE.", "Mean it this time.");
+  await atLeast(MIN_ROUND.smile, until(holdFor(() => smile() > 0.5, 1000)));
+  await notice("SMILE ACCEPTED.", "Accepted on a provisional basis.");
+  await sleep(200);
+
+  highlight = "sad";
+  await instruct("DISPLAY SADNESS.", "Duration: 5 seconds.");
+  for (let i = 5; i > 0; i--) {
+    line2.textContent = String(i);
+    if (i === 2) { sadShot = capturePortrait(); sound?.shutter(); }
+    await sleep(1000);
+  }
+  sadPeak = (0.18 + Math.random() * 0.2).toFixed(2);
+  await verdict("SADNESS INSUFFICIENT.", `Measured ${sadPeak}. Required 0.80.`);
+  await sleep(250);
+  highlight = null;
+
+  // something only a human would say, compared with everyone before
+  const said = await speakTest();
+  const an = analyse(said);
+  if (!said) {
+    await verdict("NO RESPONSE DETECTED.", "Silence logged as hesitation.");
+  } else {
+    saveAnswer(said);
+    await terminal("ANALYSING RESPONSE", "", true);
+    for (let i = 0; i < 4; i++) { $("flash1").textContent += " ."; await sleep(380); }
+    const q = `"${clip(said.toUpperCase(), 64)}"`;
+    const vs = `Compared with ${an.onFile.toLocaleString("en-US")} responses on file.`;
+    await terminal(q, vs, true);
+    await sleep(readTime(q, vs));
+    const l1 = `SIMILAR RESPONSES: ${an.pct}%.`;
+    const l2 = an.top ? `Most common word: ${an.top} (${an.topPct}%).` : "No common words found.";
+    await terminal(l1, l2, true);
+    await sleep(readTime(l1, l2));
+    if (an.pct >= 8) await verdict("RESPONSE IS STATISTICALLY COMMON.", "Humanity not established.");
+    else await verdict("RESPONSE IS ORIGINAL.", "Originality is not a reliable human trait.");
+  }
+  await sleep(250);
+
+  // the last test: eyes closed, the machine stares at one huge eye
+  const c1 = "CLOSE YOUR EYES. THINK OF SOMEONE YOU MISS.", c2 = "Open them at the tone.";
+  await terminal(c1, c2, true);
+  await sleep(readTime(c1, c2));
+  viewMode = "eye";
+  highlight = "eyes";
+  terminalOff();
+  ++sayToken;
+  line1.textContent = "OBSERVING.";
+  line2.textContent = "";
+  caretOn(line1);
+  await Promise.race([until(holdFor(() => blink() > 0.5, 600)), sleep(6000)]);
+  for (let i = 8; i > 0; i--) { line2.textContent = String(i); await sleep(1000); }
+  sound?.blip(); await sleep(260); sound?.blip();
+  await sleep(1400);
+  viewMode = "face";
+  highlight = null;
+  await terminal("VERIFYING", "", true);
+  for (let i = 0; i < 6; i++) { $("flash1").textContent += " ."; await sleep(420); }
+  if ($("jv-res")) $("jv-res").textContent = "ÉCHEC / FAILED";
+  await verdict("NO CHANGE DETECTED.", "Response cannot be verified.");
+  saveSubject();
+
+  // the receipt only prints; the screen says goodbye and resets for the next person
+  const wrap = (str, n) => { const out = []; let ln = ""; for (const w of str.split(" ")) { if ((ln + " " + w).trim().length > n) { out.push(ln); ln = w; } else ln = (ln + " " + w).trim(); } if (ln) out.push(ln); return out; };
+  const COLS = PAPER === 58 ? 32 : 42, K = PAPER === 58 ? 17 : 20;
+  const pad = (x, n) => (x + " ".repeat(n)).slice(0, n);
+  showReceipt("", [
+    `${pad("STABILITY", K)}PASS`,
+    `${pad("SMILE", K)}INSINCERE`,
+    `${pad("", K)}ACCEPTED, PROVISIONAL`,
+    `${pad("SADNESS", K)}${sadPeak} / 0.80`,
+    `${pad("", K)}INSUFFICIENT`,
+    "-".repeat(COLS),
+    "STATEMENT",
+    ...(said ? wrap(`"${said.toUpperCase()}"`, COLS).slice(0, 4) : ["(NO RESPONSE)"]),
+    `${pad("SIMILAR TO", K)}${said ? an.pct + "% OF SUBJECTS" : "-"}`,
+    `${pad("ORIGINALITY", K)}${said ? an.orig : "0.00"}`,
+    "-".repeat(COLS),
+    `${pad("PERSON MISSED", K)}NOT DETECTED`,
+    `${pad("", K)}UNVERIFIABLE`,
+  ]);
+  await terminal("VERIFICATION FAILED.", "Please collect your receipt.");
+  await sleep(9000);
+  await terminal("THANK YOU FOR YOUR COOPERATION.", "Next subject, please.", true);
+  await sleep(5000);
+  if (PARAMS.get("loop") !== "0") location.reload();   // back to the watching eye
+}
+
+const clip = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
+
+// speech first (Chrome's speech recognition); typing on the keyboard if there is no microphone or ?speech=0
+async function speakTest() {
+  const q = "SAY SOMETHING ONLY A HUMAN WOULD SAY.";
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR && PARAMS.get("speech") !== "0") {
+    await instruct(q, "Speak now.");
+    highlight = "mouth";
+    const r = await listen(SR, 12000, (t) => {
+      const T = t.toUpperCase();
+      line2.textContent = T.length > 34 ? "…" + T.slice(-33) : T;
+    });
+    highlight = null;
+    if (!r.error) return r.text;
+  }
+  await terminal(q, "", true);
+  return (await askName($("flash2"))).toLowerCase();
+}
+
+function listen(SR, ms, onText) {
+  return new Promise((resolve) => {
+    const rec = new SR();
+    rec.lang = LANG; rec.interimResults = true; rec.continuous = true;
+    let fin = "", interim = "", lastAt = 0, done = false, error = null;
+    const t0 = performance.now();
+    const text = () => (fin + " " + interim).replace(/\s+/g, " ").trim();
+    const finish = () => {
+      if (done) return;
+      done = true; clearInterval(tick);
+      try { rec.stop(); } catch { /* already stopped */ }
+      resolve({ text: text(), error });
+    };
+    rec.onresult = (e) => {
+      interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) fin += " " + e.results[i][0].transcript;
+        else interim += e.results[i][0].transcript;
+      }
+      lastAt = performance.now();
+      onText(text());
+    };
+    rec.onerror = (e) => { if (["not-allowed", "service-not-allowed", "network", "audio-capture"].includes(e.error)) { error = e.error; finish(); } };
+    rec.onend = () => { if (!done) { try { rec.start(); } catch { finish(); } } };   // Chrome stops on silence: keep listening
+    // ends 1.8 s after the person stops talking, or after ms
+    const tick = setInterval(() => {
+      const now = performance.now();
+      if (now - t0 > ms || (lastAt && text() && now - lastAt > 1800)) finish();
+    }, 100);
+    try { rec.start(); } catch { error = "start"; finish(); }
+  });
+}
+
+// ---------- V2: the answers on file (made-up seed + everyone who sat here before) ----------
+const SEED = [
+  "I love you", "I miss my mum", "I'm scared of dying", "I don't know what to say", "I'm tired", "I'm hungry",
+  "I want to go home", "my grandmother made the best soup", "I cried at a film last week", "I am not a robot",
+  "I feel lonely sometimes", "I love my dog", "sorry", "I forgot my badge", "I need a coffee", "I'm late again",
+  "I believe in God", "I'm afraid of the dark", "I hope it rains tomorrow", "I love you mum", "I miss my dad",
+  "I'm nervous", "this is weird", "I'm human", "I have feelings", "I dream every night", "I'm in love",
+  "I hate Mondays", "I just want to be happy", "I miss my friends", "life is short", "I'm sorry for everything",
+  "I don't want to die", "I wish I had called her", "I'm happy today", "please let me pass", "I laughed until I cried",
+  "I'm tired of proving things", "my heart hurts", "I love the smell of rain",
+];
+const ANSWERS = "vm_answers";
+const loadAnswers = () => { try { return JSON.parse(localStorage.getItem(ANSWERS) || "[]"); } catch { return []; } };
+function saveAnswer(t) {
+  try { const a = loadAnswers(); a.unshift(t); localStorage.setItem(ANSWERS, JSON.stringify(a.slice(0, 300))); } catch { /* storage blocked */ }
+}
+const STOP = new Set("i im i'm me my mine a an the and or but to of in on at is am are was were be been it its it's this that you your we our so just very really do don't not no yes have has had for with what all".split(" "));
+const words = (t) => t.toLowerCase().replace(/[^a-zà-ÿ' ]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+function analyse(t) {
+  const corpus = [...SEED, ...loadAnswers()];
+  const sets = corpus.map((c) => new Set(words(c)));
+  const mine = [...new Set(words(t || ""))];
+  const similar = sets.filter((st) => mine.some((w) => st.has(w))).length;
+  let top = null, topN = 0;
+  for (const w of mine) { const n = sets.filter((st) => st.has(w)).length; if (n > topN) { top = w; topN = n; } }
+  const pct = Math.round((similar / corpus.length) * 100);
+  return {
+    pct,
+    top: top ? top.toUpperCase() : null,
+    topPct: Math.round((topN / corpus.length) * 100),
+    orig: Math.max(0.03, 1 - similar / corpus.length * 1.6).toFixed(2),
+    onFile: 4812 + corpus.length,
+  };
+}
+
 function askName(target = typedEl) {
   const classic = target === typedEl;
   return new Promise((resolve) => {
@@ -874,7 +1135,7 @@ function setPrintPage(lines, photo) {
   st.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; } @media print { .receipt { font-size: ${fontMM}mm !important; width: ${w}mm !important; } }`;
 }
 
-function showReceipt(name) {
+function showReceipt(name, restV2 = null) {
   const d = new Date();
   // a full line of the printer: 42 characters on 80 mm paper (72 mm printable), 32 on 58 mm (48 mm printable)
   const COLS = PAPER === 58 ? 32 : 42;
@@ -891,7 +1152,19 @@ function showReceipt(name) {
     rule,
   ];
   const caption = [`FIG. 1  SUBJECT ${subjectNo}, ATTEMPTING SADNESS`.slice(0, COLS), rule];
-  const rest = [
+  const rest = restV2 ? [
+    ...restV2,
+    "-".repeat(COLS),
+    `${pad("HUMANITY SCORE", K)}${score}%`,
+    `${pad("REQUIRED", K)}80%`,
+    "",
+    "VERIFICATION FAILED.",
+    "This result is final.",
+    "",
+    "Please retain this receipt",
+    "as proof of attempt.",
+    "Thank you for your cooperation.",
+  ] : [
     `${pad("STABILITY", K)}PASS`,
     `${pad("BLINK", K)}PASS`,
     `${pad("SMILE", K)}NOT GENUINE`,
@@ -1000,7 +1273,7 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.key === "h" || e.key === "H") $("switch").classList.toggle("off");
   if (e.key === "l" || e.key === "L") {
-    location.search = `?look=${LOOK === "dark" ? "light" : "dark"}`;
+    location.search = `?look=${V2 ? "light" : LOOK === "dark" ? "v2" : "dark"}`;   // light -> dark -> v2 -> light
   }
 });
 
@@ -1070,7 +1343,8 @@ let seq = null;
 if (L && INTRO === "seq") {
   seq = createIntro({
     host: $("intro"),
-    look: LOOK,
+    look: V2 ? "v2" : LOOK,
+    visitors: V2 ? loadSubjects().map((x) => x.img) : [],
     getFace: () => face,
     sound,
     ensureCamera,
@@ -1081,6 +1355,9 @@ if (L && INTRO === "seq") {
   });
   ensureCamera();
 }
-window.__vm = { showReceipt, capturePortrait, set sad(v) { sadShot = v; } };   // used by the test script only
+window.__vm = {   // used by the test script only
+  showReceipt, capturePortrait, set sad(v) { sadShot = v; },
+  camScreen(a, b = "", mode = "face") { terminalOff(); ++sayToken; viewMode = mode; line1.textContent = a; line2.textContent = b; },
+};
 
 fit();
