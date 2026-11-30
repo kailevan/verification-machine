@@ -21,7 +21,7 @@ python3 _serve.py          # then open http://localhost:8123
 
 The LIGHT layout in green phosphor, one big pixel font in 40-column mode, centred text, a third faster.
 - Start: the eye is drawn on a real 320 x 240 screen (hard pixels). The faces grid shows the last visitors' photos (dithered), filled up with the averaged faces.
-- Test: REMAIN STILL (a wall of your own eye) → SMILE LIKE YOU MEAN IT (twice) → DISPLAY SADNESS (receipt photo) → SAY SOMETHING ONLY A HUMAN WOULD SAY (typed on the keyboard, then "similar responses" stats against 40 made-up answers + every earlier visitor) → CLOSE YOUR EYES, THINK OF SOMEONE YOU MISS (one huge close-up of your eye, tone after 8 s) → closing screen. The receipt prints but never shows on screen; the page restarts itself for the next person 14 s later.
+- Test: REMAIN STILL (a wall of your own eye) → SMILE LIKE YOU MEAN IT (twice) → DISPLAY SADNESS (receipt photo) → TYPE SOMETHING ONLY A HUMAN WOULD SAY (typed on the keyboard, then "similar responses" stats against 40 made-up answers + every earlier visitor) → TYPE THE NAME OF SOMEONE YOU MISS (then one huge close-up of your eye while it "verifies": no matching record) → closing screen. The receipt prints but never shows on screen; the page restarts itself for the next person 14 s later.
 - Text types out in place: each line is laid out first, then its letters appear, so centred text never slides. The noise is the same soft grain as the other looks; only the eye is pixelated.
 - Options: `&font=silk` or `&font=vt` (other pixel fonts), `&loop=0` (no restart).
 - Visitors' photos and answers stay in this browser only (localStorage). R restarts.

@@ -944,27 +944,18 @@ async function runTestsV2() {
   }
   await sleep(250);
 
-  // the last test: eyes closed, the machine stares at one huge eye
-  const c1 = "CLOSE YOUR EYES. THINK OF SOMEONE YOU MISS.", c2 = "Open them at the tone.";
-  await terminal(c1, c2, true);
-  await sleep(readTime(c1, c2));
+  // the last question, typed; while it "verifies", the machine stares at one huge close-up of your eye
+  await terminal("TYPE THE NAME OF SOMEONE YOU MISS.", "", true);
+  const missed = await askName($("flash2"));
   viewMode = "eye";
-  highlight = "eyes";
   terminalOff();
   ++sayToken;
-  line1.textContent = "OBSERVING.";
-  line2.textContent = "";
-  caretOn(line1);
-  await Promise.race([until(holdFor(() => blink() > 0.5, 600)), sleep(6000)]);
-  for (let i = 8; i > 0; i--) { line2.textContent = String(i); await sleep(1000); }
-  sound?.blip(); await sleep(260); sound?.blip();
-  await sleep(1400);
+  line1.textContent = "VERIFYING";
+  line2.textContent = missed.length > 34 ? missed.slice(0, 33) + "…" : missed;
+  for (let i = 0; i < 6; i++) { line1.textContent += " ."; await sleep(600); }
   viewMode = "face";
-  highlight = null;
-  await terminal("VERIFYING", "", true);
-  for (let i = 0; i < 6; i++) { $("flash1").textContent += " ."; await sleep(420); }
   if ($("jv-res")) $("jv-res").textContent = "ÉCHEC / FAILED";
-  await verdict("NO CHANGE DETECTED.", "Response cannot be verified.");
+  await verdict("NO MATCHING RECORD EXISTS.", "Response cannot be verified.");
   saveSubject();
 
   // the receipt only prints; the screen says goodbye and resets for the next person
@@ -983,7 +974,7 @@ async function runTestsV2() {
     `${pad("SIMILAR TO", K)}${said ? an.pct + "% OF SUBJECTS" : "-"}`,
     `${pad("ORIGINALITY", K)}${said ? an.orig : "0.00"}`,
     "-".repeat(COLS),
-    `${pad("PERSON MISSED", K)}NOT DETECTED`,
+    `${pad("PERSON MISSED", K)}${missed.slice(0, COLS - K)}`,
     `${pad("", K)}UNVERIFIABLE`,
   ]);
   await terminal("VERIFICATION FAILED.", "Please collect your receipt.");
@@ -997,7 +988,7 @@ const clip = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
 
 // typed on the keyboard (no microphone), on a text screen
 async function speakTest() {
-  await terminal("SAY SOMETHING ONLY A HUMAN WOULD SAY.", "", true);
+  await terminal("TYPE SOMETHING ONLY A HUMAN WOULD SAY.", "", true);
   return (await askName($("flash2"))).toLowerCase();
 }
 
