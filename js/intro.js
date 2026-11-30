@@ -142,6 +142,23 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     const tok = ++typeToken;
     textEl.textContent = "";
     textEl.classList.toggle("cur", !!caret);
+    if (P.pixel) {   // V2: the line is laid out first, the letters appear in place
+      const chars = [...str];
+      const shown = document.createElement("span"), car = document.createElement("i"), ghost = document.createElement("span");
+      car.className = "caret"; ghost.className = "ghost"; ghost.textContent = str;
+      textEl.classList.add("typing");
+      textEl.append(shown, car, ghost);
+      for (let i = 0; i < chars.length; i++) {
+        if (tok !== typeToken) return;
+        shown.textContent += chars[i];
+        ghost.textContent = chars.slice(i + 1).join("");
+        if (chars[i] !== " ") sound.tick();
+        await sleep(14);
+      }
+      textEl.classList.remove("typing");
+      textEl.textContent = str;
+      return;
+    }
     for (const ch of str) {
       if (tok !== typeToken) return;
       textEl.textContent += ch;
@@ -334,8 +351,8 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     const cy = mid.y + (H * 0.44 - mid.y) * st.size;
     drawEye(W / 2, cy, ew, st.open * blinkFactor(now));
     g.shadowBlur = 0;
-    drawNoise(now);
-    if (P.pixel) quantize();
+    if (P.pixel) quantize();          // V2: the noise is the soft grain layer above, like the other looks
+    else drawNoise(now);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

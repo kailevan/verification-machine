@@ -31,7 +31,6 @@ const wantedLook = PARAMS.get("look") === "japan" ? "system" : V2 ? "light" : PA
 const LOOK = LOOK_ORDER.includes(wantedLook) ? wantedLook : "light";   // only DARK and LIGHT are offered now (the others still open by URL)
 const FONTS = { c64: '"Press Start 2P"', silk: '"Silkscreen"', vt: '"VT323"' };   // V2 type: ?font=c64 (default) | silk | vt
 const FONT = FONTS[PARAMS.get("font")] ? PARAMS.get("font") : "c64";
-const LANG = PARAMS.get("lang") === "fr" ? "fr-FR" : "en-GB";   // speech recognition language for the V2 question
 
 // start screens (built from the Codex sketches in visuals/start_screens), one default per look
 const INTROS = ["seq", "head", "oval", "faces", "boot", "eye", "splash"];
@@ -103,7 +102,7 @@ const LT = LOOK === "light" && !V2;   // the light look's own drawing (white dot
 const sound = L ? createSound() : null;
 // TV grain on every text-only screen, in the look's ink colour
 const GRAIN_INK = { dark: [150, 255, 150], light: [11, 11, 11], green: [6, 43, 10], system: [0, 0, 0] };
-const grain = L ? createGrain($("grain"), V2 ? GRAIN_INK.dark : GRAIN_INK[LOOK], V2 ? 0.55 : LOOK === "system" ? 0.14 : 0.26, V2) : null;
+const grain = L ? createGrain($("grain"), V2 ? GRAIN_INK.dark : GRAIN_INK[LOOK], LOOK === "system" ? 0.14 : 0.26) : null;
 grain?.show();   // the noise stays on the whole time, over the full screen
 
 // 16 points, numbered 0-15 like the moodboard (forehead, brows, eyes, cheeks, nose, mouth, jaw, chin)
@@ -139,12 +138,35 @@ function caretOn(el) {
   if (el) el.classList.add("cur");
 }
 async function typeTo(el, text, token, ms) {
+  if (V2) return typeInPlace(el, text, token, ms);
   for (const ch of text) {
     if (token !== sayToken) return false;
     el.textContent += ch;
     if (ch !== " " && ch !== ".") sound?.tick();
     await sleep(ms);
   }
+  return true;
+}
+
+// V2: the whole line is laid out first (invisible), then the letters appear where they will stay,
+// so centred text never slides or re-wraps while it types
+async function typeInPlace(el, text, token, ms) {
+  const chars = [...text];
+  el.classList.add("typing");
+  el.textContent = "";
+  const shown = document.createElement("span"), caret = document.createElement("i"), ghost = document.createElement("span");
+  caret.className = "caret"; ghost.className = "ghost";
+  ghost.textContent = text;
+  el.append(shown, caret, ghost);
+  for (let i = 0; i < chars.length; i++) {
+    if (token !== sayToken) { el.classList.remove("typing"); return false; }
+    shown.textContent += chars[i];
+    ghost.textContent = chars.slice(i + 1).join("");
+    if (chars[i] !== " " && chars[i] !== ".") sound?.tick();
+    await sleep(ms);
+  }
+  el.classList.remove("typing");
+  el.textContent = text;
   return true;
 }
 
@@ -172,7 +194,7 @@ async function say(a, b = "") {
 async function terminal(a, b = "", append = false) {
   const token = ++sayToken;
   const f1 = $("flash1"), f2 = $("flash2"), prev = $("flashPrev");
-  if (append && $("flash").classList.contains("on") && LOOK !== "system") {
+  if (append && $("flash").classList.contains("on") && LOOK !== "system" && !V2) {
     for (const el of [f1, f2]) {
       if (!el.textContent) continue;
       const p = document.createElement("p");
@@ -189,6 +211,7 @@ async function terminal(a, b = "", append = false) {
   f2.textContent = "";
   $("flash").classList.add("on");
   grain?.show();
+  if (V2 && b) { f2.innerHTML = ""; const gh = document.createElement("span"); gh.className = "ghost"; gh.textContent = b; f2.append(gh); }
   caretOn(f1);
   if (!(await typeTo(f1, a, token, TYPE_MS))) return;
   if (b) { await sleep(LINE_MS); caretOn(f2); await typeTo(f2, b, token, TYPE_MS); }
@@ -972,55 +995,10 @@ async function runTestsV2() {
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
 
-// speech first (Chrome's speech recognition); typing on the keyboard if there is no microphone or ?speech=0
+// typed on the keyboard (no microphone), on a text screen
 async function speakTest() {
-  const q = "SAY SOMETHING ONLY A HUMAN WOULD SAY.";
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SR && PARAMS.get("speech") !== "0") {
-    await instruct(q, "Speak now.");
-    highlight = "mouth";
-    const r = await listen(SR, 12000, (t) => {
-      const T = t.toUpperCase();
-      line2.textContent = T.length > 34 ? "…" + T.slice(-33) : T;
-    });
-    highlight = null;
-    if (!r.error) return r.text;
-  }
-  await terminal(q, "", true);
+  await terminal("SAY SOMETHING ONLY A HUMAN WOULD SAY.", "", true);
   return (await askName($("flash2"))).toLowerCase();
-}
-
-function listen(SR, ms, onText) {
-  return new Promise((resolve) => {
-    const rec = new SR();
-    rec.lang = LANG; rec.interimResults = true; rec.continuous = true;
-    let fin = "", interim = "", lastAt = 0, done = false, error = null;
-    const t0 = performance.now();
-    const text = () => (fin + " " + interim).replace(/\s+/g, " ").trim();
-    const finish = () => {
-      if (done) return;
-      done = true; clearInterval(tick);
-      try { rec.stop(); } catch { /* already stopped */ }
-      resolve({ text: text(), error });
-    };
-    rec.onresult = (e) => {
-      interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) fin += " " + e.results[i][0].transcript;
-        else interim += e.results[i][0].transcript;
-      }
-      lastAt = performance.now();
-      onText(text());
-    };
-    rec.onerror = (e) => { if (["not-allowed", "service-not-allowed", "network", "audio-capture"].includes(e.error)) { error = e.error; finish(); } };
-    rec.onend = () => { if (!done) { try { rec.start(); } catch { finish(); } } };   // Chrome stops on silence: keep listening
-    // ends 1.8 s after the person stops talking, or after ms
-    const tick = setInterval(() => {
-      const now = performance.now();
-      if (now - t0 > ms || (lastAt && text() && now - lastAt > 1800)) finish();
-    }, 100);
-    try { rec.start(); } catch { error = "start"; finish(); }
-  });
 }
 
 // ---------- V2: the answers on file (made-up seed + everyone who sat here before) ----------

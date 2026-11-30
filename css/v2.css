@@ -66,3 +66,16 @@ body[data-v2] .seq-boot { color: var(--g); }
 
 body[data-v2] .crt { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.5) 100%); display: block; }
 body[data-v2] #clock { display: none; }
+
+/* soft grain (same as the other looks), also over the opening sequence */
+body[data-v2] .grain { z-index: 12; }
+
+/* typing in place: the rest of the line is there but invisible; the caret takes no width */
+body[data-v2] .ghost { visibility: hidden; }
+body[data-v2] .typing.cur::after { content: none; }
+body[data-v2] .caret { position: relative; font-style: normal; }
+body[data-v2] .caret::after { content: "_"; position: absolute; left: 0; animation: blink 1s steps(1) infinite; }
+body[data-v2] .cur::after { position: absolute; }
+body[data-v2] .flash p, body[data-v2] .seq-text { position: relative; }
+/* the typed answer grows from the left inside a fixed box, so it does not slide either */
+body[data-v2] #flash2.entry { width: calc(var(--v) * 512); min-width: 0; text-align: left; text-wrap: wrap; }
