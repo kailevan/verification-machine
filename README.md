@@ -75,3 +75,8 @@ Keys during the show: any key starts, **R** restarts, **P** prints the receipt a
 - `js/sound.js` hum, typing ticks, shutter (synthesised)
 - `css/style.css` all looks, built on a 640 x 480 grid (`--v` = one virtual pixel)
 - `assets/faces/` the 8 averaged faces (from the Codex sketch in `../visuals/start_screens/`)
+
+## The app (Dock)
+
+`~/Applications/Verification Machine.app` (in the Dock; a copy lives in `app/`). One click: starts the local server if needed and opens the machine full screen in its own Chrome window (own profile, so it works even while normal Chrome is open; camera allowed automatically). **Cmd+Q** quits.
+Settings at the top of `Contents/MacOS/launch`: `LOOK="v3"` (or `v2`), `PRINT="0"` → set to `1` once the receipt printer is the Mac's default printer (kiosk printing then prints with no dialog).
