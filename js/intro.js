@@ -10,6 +10,8 @@
 //   7 text goes, noise clears, the eye opens and looks straight at you
 //   8 one blink with a shutter click, then the test starts
 //
+import { runDump, dumpLines } from "./dump.js";
+
 // Drawn in the palette of the current look. Tune the distance thresholds on site with ?debug=1.
 
 const PAL = {
@@ -20,6 +22,8 @@ const PAL = {
   // V2: drawn on a real 320 x 240 screen, then every pixel is either ink or black (ordered dither)
   v2:     { bg: "#000000", ink: [150, 255, 150], faces: "glow", glow: 0, pixel: true },
 };
+// V3: white line drawing on crash-screen blue, full resolution, faint noise; the boot is a memory dump
+PAL.v3 = { bg: "#030284", ink: [242, 242, 242], faces: "glow", glow: 0, noise: 0.05, inPlace: true, dump: true };
 const PIX_W = 320, PIX_H = 240;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => ((b + 0.5) / 16) * 255);
 
@@ -142,7 +146,7 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     const tok = ++typeToken;
     textEl.textContent = "";
     textEl.classList.toggle("cur", !!caret);
-    if (P.pixel) {   // V2: the line is laid out first, the letters appear in place
+    if (P.pixel || P.inPlace) {   // V2/V3: the line is laid out first, the letters appear in place
       const chars = [...str];
       const shown = document.createElement("span"), car = document.createElement("i"), ghost = document.createElement("span");
       car.className = "caret"; ghost.className = "ghost"; ghost.textContent = str;
@@ -293,7 +297,7 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     const n = st.noise;
     if (n <= 0.01) return;
     g.save();
-    g.globalAlpha = (P.pixel ? 0.1 : 0.28) * n;   // V2: after the 1-bit pass, this is a sparse speckle
+    g.globalAlpha = (P.pixel ? 0.1 : P.noise ?? 0.28) * n;   // V2: after the 1-bit pass, this is a sparse speckle
     const tile = tiles[(now / 40 | 0) % tiles.length];
     const s = 160 * Math.max(1, dpr * 1.2);
     const ox = Math.random() * s, oy = Math.random() * s;
@@ -395,29 +399,41 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     }
     clearText();
     blinkAt = -1;
-    // 5 boot
-    await typeBoot([
+    // 5 boot (V3: a memory dump over the whole screen, ending on PLEASE STAND BY)
+    if (P.dump) {
+      await runDump(bootEl, dumpLines({
+        head: ["*** VERIFICATION UNIT v3.0  0x00000001 (0x00000000,0xC00E0FF0,0xFFFFEFD4,0xC0000000)", "HUMANITY_MODEL_LOAD", "",
+          `CAMERA: OK   SUBJECTS ON FILE: ${onFile.toLocaleString("en-US")}   SUBJECT ASSIGNED: ${subjectNo}`],
+        tail: ["Loading every known human trait.", "Remain seated and look at the screen."],
+      }), { ms: 4200, hold: 900, sound, standby: "PLEASE STAND BY" });
+    } else await typeBoot([
       "VERIFICATION UNIT v1.0",
       "CAMERA ............... OK",
       `SUBJECTS ON FILE ..... ${onFile.toLocaleString("en-US")}`,
       "HUMANITY MODEL ....... LOADED",
       `SUBJECT ASSIGNED ..... ${subjectNo}`,
     ]);
-    await sleep(600);
+    // V3 is slower here: every step finishes and is held before the next one starts
+    const T = P.dump
+      ? { boot: 0, eye: 1100, close: 1400, ask: 3400, gap: 500, open: 1700, look: 1700, after: 1000 }
+      : { boot: 600, eye: 0, close: 1000, ask: 2400, gap: 0, open: 1300, look: 1100, after: 300 };
+    await sleep(T.boot);
     bootEl.style.opacity = 0;
+    await sleep(T.eye);                    // V3: the eye alone on the blue for a beat, after the dump
     // 6 the eye closes: the question
-    await tween("open", 0, 1000);
+    await tween("open", 0, T.close);
     await typeText("SO, WHAT DO YOU FEEL?", true);
-    await sleep(2400);
+    await sleep(T.ask);
     // 7 the text goes, the noise clears, the eye opens and looks at you
     clearText();
-    await tween("open", 1, 1300);
-    await sleep(1100);
+    await sleep(T.gap);
+    await tween("open", 1, T.open);
+    await sleep(T.look);
     // 8 shutter
     sound.shutter();
     await tween("open", 0, 90);
     await tween("open", 1, 150);
-    await sleep(300);
+    await sleep(T.after);
     alive = false;
     window.removeEventListener("resize", fit);
     onDone();

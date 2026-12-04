@@ -7,8 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=VT323&family=Press+Start+2P&family=Silkscreen&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=31">
+  <link rel="stylesheet" href="css/style.css?v=32">
   <link rel="stylesheet" href="css/v2.css?v=1">
+  <link rel="stylesheet" href="css/v3.css?v=6">
 </head>
 <body>
   <main class="screen" id="screen">
@@ -56,6 +57,9 @@
 
     <div class="receipt" id="receipt" hidden></div>
 
+    <!-- V3: memory-dump loading screens -->
+    <pre class="dump" id="dump" hidden></pre>
+
     <!-- start screen for the looks (pinterest ref: head silhouette, corner crosses, counter) -->
     <!-- start screen: art is drawn by js (variants: head, oval, faces, boot, eye, splash) -->
     <section class="intro" id="intro">
@@ -71,11 +75,12 @@
     <a href="?look=dark" data-l="dark">DARK</a>
     <a href="?look=light" data-l="light">LIGHT</a>
     <a href="?look=v2" data-l="v2">V2 GREEN</a>
+    <a href="?look=v3" data-l="v3">V3 BLUE</a>
     <span class="sw-h">P = PRINT</span>
   </nav>
 
   <input id="nameInput" autocomplete="off" spellcheck="false" aria-label="Name">
 
-  <script type="module" src="js/main.js?v=31"></script>
+  <script type="module" src="js/main.js?v=38"></script>
 </body>
 </html>

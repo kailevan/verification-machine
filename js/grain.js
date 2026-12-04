@@ -2,7 +2,7 @@
 // moving speckles in the look's ink colour and a slow rolling bright bar.
 
 // pixel = true (V2): a 320 x 240 layer of hard single-pixel speckles, like the opening sequence after its 1-bit pass
-export function createGrain(canvas, rgb, strength = 0.26, pixel = false) {
+export function createGrain(canvas, rgb, strength = 0.26, pixel = false, bar = true) {
   if (pixel) canvas.style.imageRendering = "pixelated";
   const g = canvas.getContext("2d");
   const ink = (a) => `rgba(${rgb.join(",")},${a})`;
@@ -33,7 +33,7 @@ export function createGrain(canvas, rgb, strength = 0.26, pixel = false) {
     const ox = Math.random() * s, oy = Math.random() * s;
     for (let y = -oy; y < H; y += s) for (let x = -ox; x < W; x += s) g.drawImage(tile, x, y, s, s);
     g.globalAlpha = 1;
-    if (pixel) { requestAnimationFrame(frame); return; }   // no soft rolling bar on the pixel screen
+    if (pixel || !bar) { requestAnimationFrame(frame); return; }   // no rolling bar on the pixel screen or the iMac
     const barH = H * 0.14, by = ((now * 0.05 * dpr) % (H + barH * 2)) - barH;
     const grad = g.createLinearGradient(0, by, 0, by + barH);
     grad.addColorStop(0, ink(0)); grad.addColorStop(0.5, ink(0.06)); grad.addColorStop(1, ink(0));

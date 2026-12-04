@@ -644,3 +644,7 @@ body[data-look="dark"] .prompt, body[data-look="dark"] .flash .prev p, body[data
 body[data-look="green"] .prompt, body[data-look="green"] .flash .prev p, body[data-look="green"] #flash1, body[data-look="green"] #flash2 {
   font-size: calc(var(--v) * 18); line-height: calc(var(--v) * 20); font-weight: 400;
 }
+
+/* the line under a typing field: how to finish (all looks) */
+.flash .enter-hint { margin-top: 1em; opacity: 0.85; }
+.flash .enter-hint.nudge { animation: blink 1s steps(1) infinite; }

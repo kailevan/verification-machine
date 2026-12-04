@@ -26,6 +26,21 @@ The LIGHT layout in green phosphor, one big pixel font in 40-column mode, centre
 - Options: `&font=silk` or `&font=vt` (other pixel fonts), `&loop=0` (no restart).
 - Visitors' photos and answers stay in this browser only (localStorage). R restarts.
 
+## V3 (`?look=v3`, iMac, 4 Dec)
+
+The screen is now an iMac (16:9, whole window). Moodboard: Canva "STORYBOARD", slide 3.
+- Colour: crash-screen blue **#030284** (sampled from the right-hand image), white text, IBM Plex Mono. No CRT vignette, no rolling bar.
+- Camera: full screen under two blue bands, blue duotone (shadows blue, highlights near white), white numbered points.
+- Loading screens = a memory dump (`js/dump.js`): real lines (the "modules" are empathy.sys, grief.dll, mother.dll…), then the bottom rows corrupt into symbols, ending on PLEASE STAND BY. Used for the boot, the analysis of the typed answer, and the final crash (STOP: SUBJECT_NOT_HUMAN) before VERIFICATION FAILED.
+- REMAIN STILL: one eye, already full screen (the zoom is never seen: Kai, 4 Dec), holds, then multiplies 2x2 → 4x4 → 8x8 with a shutter click each time. Its clock starts only when the text screen in front of it goes. Each cell is a few frames behind its neighbour, so a blink ripples across the wall. The bands slide away and the instruction becomes a subtitle.
+- VERIFYING (person missed): one huge eye, already zoomed in, that keeps creeping closer.
+- Typing screens show PRESS ENTER TO CONFIRM under the field; it blinks if someone typed and waits 4 s without pressing ENTER.
+- Every cut tears for a fifth of a second.
+- Pace (feedback 4 Dec): every step finishes and is held before the next starts. The dump holds on its corrupted screen, then a beat of empty blue, then PLEASE STAND BY; a beat of empty blue between two text screens; slower reading time.
+- **Filming page:** http://localhost:8123/?look=v3&film : no test, every shot on its own key, held until the next key. 1 eye wall 8x8 · 2 eye wall 3x3 · 3 one eye · 4 face + points · 5 loading dump · 6 crash · 7 PLEASE STAND BY · 8 SO, WHAT DO YOU FEEL? · 0 full run. SPACE replays, T hides the text (clean shots), H hides the menu.
+- **Swiss pass (4 Dec):** one system for every screen. Unit = one line of 30 px on a 1920 x 1080 screen (64 x 36 squares). One family, two sizes: S 20 on 1 line (header, readings, dumps, subtitles), L 40 on 2 lines (everything the machine says). 4 columns of 13 squares, gaps of 2, sides 3 (column block centred). Head margin 1 line, foot 2. Top band 5 lines, bottom band 4, camera 27. Every line, bar, underline and gutter is 2 px. Points are one line across. `&grid=1` shows the squares and columns.
+- Same test script as V2. Serve with `python3 _serve.py`, open http://localhost:8123/?look=v3 (`&print=0&loop=0` for rehearsal).
+
 ## Receipt printer
 
 - **Buy:** Star TSP143IV UE (USB + LAN, auto-cutter), **80 mm** paper. It is the only major brand whose current Mac driver names macOS 26 (this Mac). Second choice: Epson TM-m30III, but check its macOS 26 driver first. Avoid cheap unbranded printers (no reliable Mac driver).
