@@ -23,8 +23,11 @@ const PAL = {
   v2:     { bg: "#000000", ink: [150, 255, 150], faces: "glow", glow: 0, pixel: true },
 };
 // V3: white line drawing on crash-screen blue, full resolution, faint noise; the boot is a memory dump
-PAL.v3 = { bg: "#030284", ink: [242, 242, 242], faces: "glow", glow: 0, noise: 0.05, inPlace: true, dump: true };
-const PIX_W = 320, PIX_H = 240;
+// feedback 4 Dec: one shade lighter, and the pixel eye of V2 (1-bit, white on blue)
+PAL.v3 = { bg: "#08079f", bgRgb: [8, 7, 159], ink: [242, 242, 242], faces: "glow", glow: 0, noise: 0.05, inPlace: true, dump: true, pixel: true };
+// the pixel screen is 320 wide; its height follows the window (240 on 4:3, 180 on the iMac's 16:9) so the eye never stretches
+const PIX_W = 320;
+let PIX_H = 240;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((b) => ((b + 0.5) / 16) * 255);
 
 // how big the face is in the camera frame (share of the frame height)
@@ -38,6 +41,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function createIntro({ host, look, getFace, sound, ensureCamera, subjectNo, onFile, debug, onDone, visitors = [] }) {
   const P = PAL[look] || PAL.light;
+  { const r = host.getBoundingClientRect(); if (r.width) PIX_H = Math.round((PIX_W * r.height) / r.width); }
   const ink = (a = 1) => `rgba(${P.ink.join(",")},${a})`;
 
   host.dataset.intro = "seq";
@@ -325,7 +329,8 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = (y * W + x) * 4;
       const on = d[i + 1] > BAYER[(x & 3) + (y & 3) * 4];   // green channel = ink strength
-      d[i] = on ? P.ink[0] : 0; d[i + 1] = on ? P.ink[1] : 0; d[i + 2] = on ? P.ink[2] : 0; d[i + 3] = 255;
+      const off = P.bgRgb || [0, 0, 0];
+      d[i] = on ? P.ink[0] : off[0]; d[i + 1] = on ? P.ink[1] : off[1]; d[i + 2] = on ? P.ink[2] : off[2]; d[i + 3] = 255;
     }
     g.putImageData(im, 0, 0);
   }

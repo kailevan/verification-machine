@@ -1,5 +1,6 @@
 /* =========================================================
-   V3 (?look=v3), 4 Dec: the screen is now an iMac. Crash-screen blue #030284 (sampled from the moodboard) + white.
+   V3 (?look=v3), 4 Dec: the screen is now an iMac. Crash-screen blue #08079f (one shade lighter than #030284 sampled from the moodboard, feedback 4 Dec) + white.
+   Since 4 Dec V2 (green) uses this same layout: every rule is body[data-swiss]; v2.css only changes the skin.
    Swiss pass (swiss-design skill), one system for every screen:
      unit      one line = 30 px of a 1920 x 1080 screen  ->  the screen is exactly 64 x 36 squares
      type      ONE family (IBM Plex Mono), TWO sizes:  S 20 on 1 line (data, labels, dumps)  ·  L 40 on 2 lines (what the machine says)
@@ -9,7 +10,7 @@
      line      every line, bar, underline and gutter is 2 px
    ?grid=1 shows the squares and the columns.
    ========================================================= */
-body[data-look="v3"] {
+body[data-swiss] {
   --u: min(calc(100vw / 1920), calc(100vh / 1080));
   --line: calc(var(--u) * 30);
   --S: calc(var(--u) * 20);
@@ -22,11 +23,11 @@ body[data-look="v3"] {
   --band-top: calc(var(--line) * 5);
   --band-bot: calc(var(--line) * 4);
   --v: calc(var(--u) * 3);                 /* the old 640-wide unit, for the shared rules */
-  --blue: #030284; --white: #f2f2f2;
+  --blue: #08079f; --white: #f2f2f2;
   --intro-bg: var(--blue); --intro-ink: var(--white);
   background: var(--blue);
 }
-body[data-look="v3"] .screen {
+body[data-swiss] .screen {
   width: 100vw; height: 100vh; aspect-ratio: auto;
   background: var(--blue); color: var(--white);
   font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 400;
@@ -34,109 +35,110 @@ body[data-look="v3"] .screen {
 }
 
 /* ---------- the two bands over the camera ---------- */
-body[data-look="v3"] .screen::before, body[data-look="v3"] .screen::after {
+body[data-swiss] .screen::before, body[data-swiss] .screen::after {
   content: ""; position: absolute; left: 0; right: 0; z-index: 1; background: var(--blue);
   transition: transform 0.7s cubic-bezier(0.7, 0, 0.2, 1);
 }
-body[data-look="v3"] .screen::before { top: 0; height: var(--band-top); }
-body[data-look="v3"] .screen::after { bottom: 0; height: var(--band-bot); }
+body[data-swiss] .screen::before { top: 0; height: var(--band-top); }
+body[data-swiss] .screen::after { bottom: 0; height: var(--band-bot); }
 
 /* line 1: header row, S. Left on the first column edge, right on the last, subject on the axis */
-body[data-look="v3"] .top {
+body[data-swiss] .top {
   top: var(--line); left: var(--x0); right: var(--x0); height: var(--line); z-index: 2;
   font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em; transition: opacity 0.4s;
 }
-body[data-look="v3"] .top span { background: none; padding: 0; flex: 1; }
-body[data-look="v3"] .top span:nth-child(2) { text-align: center; }
-body[data-look="v3"] .top span:nth-child(3) { text-align: right; }
+body[data-swiss] .top span { background: none; padding: 0; flex: 1; }
+body[data-swiss] .top span:nth-child(2) { text-align: center; }
+body[data-swiss] .top span:nth-child(3) { text-align: right; }
 
 /* lines 2-3: the instruction, L, on the axis. Line 4 stays empty above the camera */
-body[data-look="v3"] .prompt {
+body[data-swiss] .prompt {
   top: calc(var(--line) * 2); left: var(--x0); right: var(--x0); bottom: auto; z-index: 2;
   display: flex; justify-content: center; align-items: baseline; gap: var(--L);
   max-width: none; white-space: nowrap; overflow: hidden; background: none; padding: 0;
   font-size: var(--L); line-height: calc(var(--line) * 2); letter-spacing: 0.02em;
 }
-body[data-look="v3"] .prompt .dim { color: inherit; font-size: inherit; }
+body[data-swiss] .prompt .dim { color: inherit; font-size: inherit; }
 
 /* line 33: the four readings, one per column; the bar is the bottom edge of the line. Lines 34-35 = foot */
-body[data-look="v3"] .readout {
+body[data-swiss] .readout {
   display: grid; grid-template-columns: repeat(4, var(--col)); column-gap: var(--gap); gap: 0 var(--gap);
   left: var(--x0); right: auto; top: calc(100% - var(--line) * 3); bottom: auto; width: auto; z-index: 2;
   font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em; color: var(--white);
   transition: opacity 0.4s;
 }
-body[data-look="v3"] .rd { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
-body[data-look="v3"] .rd span, body[data-look="v3"] .rd b { font-size: var(--S); line-height: var(--line); }
-body[data-look="v3"] .rd b { font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
-body[data-look="v3"] .rd i { grid-column: 1 / -1; display: block; height: var(--stroke); margin-top: 0; background: rgba(242, 242, 242, 0.25); }
-body[data-look="v3"] .rd s { background: var(--white); }
+body[data-swiss] .rd { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+body[data-swiss] .rd span, body[data-swiss] .rd b { font-size: var(--S); line-height: var(--line); }
+body[data-swiss] .rd b { font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+body[data-swiss] .rd i { grid-column: 1 / -1; display: block; height: var(--stroke); margin-top: 0; background: rgba(242, 242, 242, 0.25); }
+body[data-swiss] .rd s { background: var(--white); }
 
 /* ---------- eye shots: the bands slide off, the instruction becomes a subtitle (S, a 2-line blue tag above the foot) ---------- */
-body[data-look="v3"][data-mode="dive"] .screen::before, body[data-look="v3"][data-mode="eye"] .screen::before { transform: translateY(-100%); }
-body[data-look="v3"][data-mode="dive"] .screen::after, body[data-look="v3"][data-mode="eye"] .screen::after { transform: translateY(100%); }
-body[data-look="v3"][data-mode="dive"] .top, body[data-look="v3"][data-mode="eye"] .top,
-body[data-look="v3"][data-mode="dive"] .readout, body[data-look="v3"][data-mode="eye"] .readout { opacity: 0; }
-body[data-look="v3"][data-mode="dive"] .prompt, body[data-look="v3"][data-mode="eye"] .prompt {
+body[data-swiss][data-mode="dive"] .screen::before, body[data-swiss][data-mode="eye"] .screen::before, body[data-swiss][data-mode="eyes"] .screen::before { transform: translateY(-100%); }
+body[data-swiss][data-mode="dive"] .screen::after, body[data-swiss][data-mode="eye"] .screen::after, body[data-swiss][data-mode="eyes"] .screen::after { transform: translateY(100%); }
+body[data-swiss][data-mode="dive"] .top, body[data-swiss][data-mode="eye"] .top, body[data-swiss][data-mode="eyes"] .top,
+body[data-swiss][data-mode="dive"] .readout, body[data-swiss][data-mode="eye"] .readout, body[data-swiss][data-mode="eyes"] .readout { opacity: 0; }
+body[data-swiss][data-mode="dive"] .prompt, body[data-swiss][data-mode="eye"] .prompt, body[data-swiss][data-mode="eyes"] .prompt {
   top: calc(100% - var(--line) * 4); left: 50%; right: auto; transform: translateX(-50%);
   gap: var(--S); padding: calc(var(--line) / 2) var(--line); background: var(--blue);
   font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em;
 }
 
 /* ---------- text-only screens: plain blue, the line in L on the axis, half a line above the middle ---------- */
-body[data-look="v3"] .flash {
+body[data-swiss] .flash {
   background: var(--blue); color: var(--white);
   display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
   padding: var(--band-top) var(--side) calc(var(--line) * 6);
 }
-body[data-look="v3"] .flash p, body[data-look="v3"] #flash1, body[data-look="v3"] #flash2 {
+body[data-swiss] .flash p, body[data-swiss] #flash1, body[data-swiss] #flash2 {
   font-size: var(--L); line-height: calc(var(--line) * 2); letter-spacing: 0.02em; font-weight: 400;
   text-wrap: balance; max-width: calc(var(--col) * 4 + var(--gap) * 3); position: relative;
 }
 /* the typed answer: the two middle columns, one empty L line below the question, a 2 px underline */
-body[data-look="v3"] #flash2.entry {
+body[data-swiss] #flash2.entry {
   display: inline-block; width: calc(var(--col) * 2 + var(--gap)); margin-top: calc(var(--line) * 2);
-  text-align: left; text-wrap: wrap; border-bottom: var(--stroke) solid var(--white);
+  text-align: left; border-bottom: var(--stroke) solid var(--white);
+  height: calc(var(--line) * 2); white-space: nowrap; overflow: hidden; text-wrap: nowrap;
 }
 
 /* under the typed answer: PRESS ENTER TO CONFIRM, S, one empty line below the underline, full white (one text colour) */
-body[data-look="v3"] .flash .enter-hint {
+body[data-swiss] .flash .enter-hint {
   margin-top: var(--line); opacity: 1;
   font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em;
 }
 
 /* typing in place (same as V2): the rest of the line is laid out but invisible */
-body[data-look="v3"] .ghost { visibility: hidden; }
-body[data-look="v3"] .typing.cur::after { content: none; }
-body[data-look="v3"] .caret { position: relative; font-style: normal; }
-body[data-look="v3"] .caret::after { content: "_"; position: absolute; left: 0; animation: blink 1s steps(1) infinite; }
-body[data-look="v3"] .cur::after { position: absolute; }
+body[data-swiss] .ghost { visibility: hidden; }
+body[data-swiss] .typing.cur::after { content: none; }
+body[data-swiss] .caret { position: relative; font-style: normal; }
+body[data-swiss] .caret::after { content: "_"; position: absolute; left: 0; animation: blink 1s steps(1) infinite; }
+body[data-swiss] .cur::after { position: absolute; }
 
 /* ---------- memory dump: S on the line, from line 1, on the same left edge as everything else ---------- */
-body[data-look="v3"] .dump, body[data-look="v3"] .seq-boot {
+body[data-swiss] .dump, body[data-swiss] .seq-boot {
   position: absolute; inset: 0; z-index: 9; margin: 0; overflow: hidden;
   padding: var(--line) var(--x0);
   background: var(--blue); color: var(--white); white-space: pre;
   font: 500 var(--S) / var(--line) "IBM Plex Mono", ui-monospace, monospace; letter-spacing: 0;
 }
-body[data-look="v3"] .dump[hidden], body[data-look="v3"] .seq-boot[hidden] { display: none; }
-body[data-look="v3"] .seq-boot:empty { display: none; }
+body[data-swiss] .dump[hidden], body[data-swiss] .seq-boot[hidden] { display: none; }
+body[data-swiss] .seq-boot:empty:not([data-live]) { display: none; }
 /* PLEASE STAND BY: S, on the axis, raised half a line (the eye reads the measured middle as low) */
-body[data-look="v3"] .standby {
+body[data-swiss] .standby {
   display: grid; place-items: center; padding: 0 0 var(--line);
   font-size: var(--S); letter-spacing: 0.1em;
 }
 
-/* ---------- opening sequence: what it says is L, from line 20 under the eye; over the faces it sits above the foot ---------- */
-body[data-look="v3"] .intro[data-intro="seq"] {
+/* ---------- opening sequence: what it says is S (feedback 4 Dec: L was too big), from line 20 under the eye; over the faces it sits above the foot ---------- */
+body[data-swiss] .intro[data-intro="seq"] {
   font-family: "IBM Plex Mono", ui-monospace, monospace;
-  font-size: var(--L); line-height: calc(var(--line) * 2); letter-spacing: 0.02em;
+  font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em;
 }
-body[data-look="v3"] .intro[data-intro="seq"] .seq-text { position: absolute; top: calc(var(--line) * 20); bottom: auto; letter-spacing: 0.02em; }
-body[data-look="v3"] .intro[data-intro="seq"][data-stage="near"] .seq-text { top: auto; bottom: calc(var(--line) * 4); }
+body[data-swiss] .intro[data-intro="seq"] .seq-text { position: absolute; top: calc(var(--line) * 21); bottom: auto; letter-spacing: 0.1em; }
+body[data-swiss] .intro[data-intro="seq"][data-stage="near"] .seq-text { top: auto; bottom: calc(var(--line) * 4); }
 
 /* ---------- a cut: the text layer jitters for a fifth of a second (the canvas tears on its own) ---------- */
-body[data-look="v3"] .screen.glitch .flash, body[data-look="v3"] .screen.glitch .top { animation: v3jit 0.22s steps(1) both; }
+body[data-swiss] .screen.glitch .flash, body[data-swiss] .screen.glitch .top { animation: v3jit 0.22s steps(1) both; }
 @keyframes v3jit {
   0%   { transform: translateX(calc(var(--line) * -0.6)); clip-path: inset(12% 0 58% 0); }
   25%  { transform: translateX(calc(var(--line) * 0.4));  clip-path: inset(46% 0 18% 0); }
@@ -145,9 +147,9 @@ body[data-look="v3"] .screen.glitch .flash, body[data-look="v3"] .screen.glitch 
   100% { transform: none; clip-path: none; }
 }
 
-body[data-look="v3"] .crt { display: none; }
-body[data-look="v3"] #clock { display: inline; }
-@media screen { body[data-look="v3"] .receipt { display: none !important; } }
+body[data-swiss] .crt { display: none; }
+body[data-swiss] #clock { display: inline; }
+@media screen { body[data-swiss] .receipt { display: none !important; } }
 
 /* ?grid=1: the 30 px squares, the side margins and the four columns */
 .gridov { position: absolute; inset: 0; z-index: 40; pointer-events: none;
@@ -164,7 +166,38 @@ body[data-look="v3"] #clock { display: inline; }
 }
 .film:hover { opacity: 1; }
 .film.off { display: none; }
-.film a { display: flex; gap: 10px; padding: 6px 10px; color: #f2f2f2; background: rgba(3, 2, 132, 0.85); border: 1px solid rgba(242, 242, 242, 0.35); text-decoration: none; cursor: pointer; }
-.film a.on { background: #f2f2f2; color: #030284; }
+.film a { display: flex; gap: 10px; padding: 6px 10px; color: #f2f2f2; background: rgba(8, 7, 159, 0.85); border: 1px solid rgba(242, 242, 242, 0.35); text-decoration: none; cursor: pointer; }
+.film a.on { background: #f2f2f2; color: #08079f; }
 .film span { margin-top: 4px; color: rgba(242, 242, 242, 0.6); font-size: 9px; }
-body[data-look="v3"][data-clean] .prompt { display: none; }
+body[data-swiss][data-clean] .prompt { display: none; }
+
+/* ---------- feedback 4 Dec: nothing snaps. Text screens fade in and out, the readings fade ---------- */
+body[data-swiss] .flash { opacity: 0; transition: opacity 0.45s ease, visibility 0s linear 0.45s; }
+/* a text screen arrives at once (covering the camera), and only fades when it hands over to the camera */
+body[data-swiss] .flash.on { opacity: 1; transition: none; }
+body[data-swiss] .rd { transition: opacity 0.6s ease; }
+/* the opening eye is drawn on a low-res screen and shown with hard pixels (the V2 eye, feedback 4 Dec) */
+body[data-swiss] .seq-cv { image-rendering: pixelated; }
+
+/* ---------- feedback 4 Dec (group): no bands on the face screen. The camera fills the screen and the
+   header + instruction and the readings sit on two simple transparent grey boxes, on the same grid.
+   &bands=1 brings the old solid bands back, to compare. ---------- */
+body[data-swiss] { --box: rgba(58, 58, 66, 0.55); }
+body[data-swiss]:not([data-bands]) .screen::before,
+body[data-swiss]:not([data-bands]) .screen::after {
+  left: calc(var(--x0) - var(--line)); right: calc(var(--x0) - var(--line));
+  background: var(--box); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transform: none; transition: opacity 0.6s ease;
+}
+/* top box: half a line down, 4 lines high (header line 1, instruction lines 2-3, half a line air above and below) */
+body[data-swiss]:not([data-bands]) .screen::before { top: calc(var(--line) * 0.5); height: calc(var(--line) * 4); }
+/* bottom box: 2 lines around the readings line (33), its bar inside the box */
+body[data-swiss]:not([data-bands]) .screen::after { bottom: calc(var(--line) * 1.5); height: calc(var(--line) * 2); }
+/* eye shots: the boxes fade away instead of sliding; the subtitle is the same grey box */
+body[data-swiss]:not([data-bands])[data-mode="dive"] .screen::before, body[data-swiss]:not([data-bands])[data-mode="dive"] .screen::after,
+body[data-swiss]:not([data-bands])[data-mode="eye"] .screen::before, body[data-swiss]:not([data-bands])[data-mode="eye"] .screen::after,
+body[data-swiss]:not([data-bands])[data-mode="eyes"] .screen::before, body[data-swiss]:not([data-bands])[data-mode="eyes"] .screen::after { transform: none; opacity: 0; }
+body[data-swiss]:not([data-bands])[data-mode="dive"] .prompt, body[data-swiss]:not([data-bands])[data-mode="eye"] .prompt,
+body[data-swiss]:not([data-bands])[data-mode="eyes"] .prompt { background: var(--box); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+/* the grain lies over everything, the opening included, so the texture never changes at a cut */
+body[data-swiss] .grain { z-index: 12; pointer-events: none; }

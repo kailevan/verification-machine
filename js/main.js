@@ -33,7 +33,7 @@ const PARAMS = new URLSearchParams(location.search);
 const V3 = PARAMS.get("look") === "v3";
 const V2 = PARAMS.get("look") === "v2" || V3;
 // ?grid=1 (V3): show the 30 px squares and the four columns, for tuning
-if (V3 && PARAMS.get("grid") === "1") {
+if (V2 && PARAMS.get("grid") === "1") {
   const ov = document.createElement("div");
   ov.className = "gridov";
   ov.innerHTML = [0, 1, 2, 3].map((i) => `<i style="left:calc(var(--x0) + ${i} * (var(--col) + var(--gap)))"></i>`).join("");
@@ -63,9 +63,12 @@ if (V3) {
   document.body.dataset.look = "v3";
   document.querySelector(".top span").textContent = "IDENTITY VERIFICATION UNIT";
 } else if (V2) {
-  document.body.dataset.v2 = ""; document.body.dataset.font = FONT;
-  document.querySelector(".top span").textContent = "VERIFICATION UNIT";   // 40 columns: the header must fit one row
+  document.body.dataset.look = "v2"; document.body.dataset.font = FONT;
+  document.querySelector(".top span").textContent = "VERIFICATION UNIT";
 }
+// feedback 4 Dec: V2 (green) is laid out exactly like V3, full bleed; both use the Swiss system in v3.css
+if (V2) document.body.dataset.swiss = "";
+if (V2 && PARAMS.get("bands") === "1") document.body.dataset.bands = "";   // the old solid bands on the face screen, to compare
 document.querySelector(`#switch [data-l="${V3 ? "v3" : V2 ? "v2" : LOOK}"]`)?.classList.add("on");
 document.querySelectorAll("#switch [data-i]").forEach((a) => {
   a.href = `?look=${LOOK === "current" ? "light" : LOOK}&intro=${a.dataset.i}`;
@@ -112,7 +115,7 @@ const LOOKS = {
   },
   // 2000s office face-matching software: colour low-res webcam, red/blue boxes, X on the eyes
   // V3: blue duotone camera (shadows crash-screen blue, highlights near white), white numbered points
-  v3: { bg: "#030284", ink: "242,242,242", numInk: "#030284", cam: "grayscale(1) contrast(1.5) brightness(1.05)", eyeCam: "grayscale(1) contrast(2.1) brightness(1.1)", duo: true, tint: null, dim: 0, grain: 0.07, glow: false, split: false },
+  v3: { bg: "#08079f", ink: "242,242,242", numInk: "#08079f", cam: "grayscale(1) contrast(1.5) brightness(1.05)", eyeCam: "grayscale(1) contrast(2.1) brightness(1.1)", duo: true, tint: null, dim: 0, grain: 0.07, glow: false, split: false },
   system: { bg: "#d4d0c8", ink: "0,0,0", numInk: "#000", cam: "none", tint: null, dim: 0, grain: 0, glow: false, split: false },
 };
 const L = V3 ? LOOKS.v3 : V2 ? { ...LOOKS.dark, glow: false } : LOOKS[LOOK] || null;   // V2 draws the camera like DARK (green phosphor)
@@ -121,7 +124,7 @@ const LT = LOOK === "light" && !V2;   // the light look's own drawing (white dot
 const sound = L ? createSound() : null;
 // TV grain on every text-only screen, in the look's ink colour
 const GRAIN_INK = { dark: [150, 255, 150], light: [11, 11, 11], green: [6, 43, 10], system: [0, 0, 0] };
-const grain = L ? createGrain($("grain"), V3 ? [242, 242, 242] : V2 ? GRAIN_INK.dark : GRAIN_INK[LOOK], V3 ? 0.06 : LOOK === "system" ? 0.14 : 0.26, false, !V3) : null;
+const grain = L ? createGrain($("grain"), V3 ? [242, 242, 242] : V2 ? GRAIN_INK.dark : GRAIN_INK[LOOK], LOOK === "system" && !V2 ? 0.14 : 0.26, false, true) : null;
 grain?.show();   // the noise stays on the whole time, over the full screen
 
 // 16 points, numbered 0-15 like the moodboard (forehead, brows, eyes, cheeks, nose, mouth, jaw, chin)
@@ -152,7 +155,8 @@ const readTime = V3
   : V2
   ? (...t) => Math.max(2000, 1100 + t.join(" ").length * 45)
   : (...t) => Math.max(2800, 1600 + t.join(" ").length * 60);   // ms to read a text screen
-const MIN_ROUND = V2 ? { still: 4500, blink: 4500, smile: 4000 } : { still: 6000, blink: 6000, smile: 5000 };
+// V3 still: the eye wall reaches 8 x 8 at 3.4 s, then holds it ~5 s
+const MIN_ROUND = V3 ? { still: 8500, blink: 6000, smile: 5000 } : V2 ? { still: 4500, blink: 4500, smile: 4000 } : { still: 6000, blink: 6000, smile: 5000 };
 const atLeast = (ms, ...waits) => Promise.all([sleep(ms), ...waits]);
 let sayToken = 0;
 function caretOn(el) {
@@ -232,7 +236,7 @@ async function terminal(a, b = "", append = false) {
   const wasOn = $("flash").classList.contains("on");
   if (V3 && wasOn && (f1.textContent || f2.textContent)) {   // V3: the old text goes, a beat of empty blue, then the new one
     f1.textContent = ""; f2.textContent = ""; caretOn(null);
-    await sleep(350);
+    await sleep(550);
     if (token !== sayToken) return;
   }
   f1.textContent = "";
@@ -437,14 +441,14 @@ function drawCameraLook() {
 function duotone(g, w, h) {
   g.save();
   g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(205,234,255)"; g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = "screen"; g.fillStyle = "rgb(3,2,132)"; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = "screen"; g.fillStyle = "rgb(8,7,159)"; g.fillRect(0, 0, w, h);
   g.restore();
 }
 
 // V3: a short horizontal tear on every cut (canvas strips shifted sideways; the text layer jitters in CSS)
 let tearUntil = 0;
-function glitch(ms = 220) {
-  if (!V3) return;
+function glitch(ms = 220, force = false) {
+  if (!V3 || !force) return;   // feedback 4 Dec ("jumpy"): ordinary cuts fade now; only the crash still tears
   tearUntil = performance.now() + ms;
   screenEl.classList.remove("glitch");
   void screenEl.offsetWidth;
@@ -560,7 +564,8 @@ function drawEyeV3() {
   const covered = $("flash").classList.contains("on") || !$("dump").hidden;
   if (covered) viewT0 = performance.now();                                    // nothing starts while a text screen hides it
 
-  const grid = viewMode === "eye" ? 1 : t < 1400 ? 1 : wallMax === 3 ? 3 : t < 1900 ? 2 : t < 2300 ? 4 : 8;
+  // Kai 4 Dec: get to the big wall quicker, then stay on it longer (1 eye 1.6 s, 2x2 0.9 s, 4x4 0.9 s, then 8x8)
+  const grid = viewMode === "eye" ? 1 : t < 1600 ? 1 : wallMax === 3 ? 3 : t < 2500 ? 2 : t < 3400 ? 4 : 8;
   if (grid !== lastGrid) { lastGrid = grid; if (grid > 1) { sound?.shutter(); glitch(160); } }
 
   // keep the recent frames of the eye (for the delayed cells)
@@ -602,18 +607,18 @@ let smooth = null;   // smoothed screen positions of the 16 points
 // V3 sizes in px of the 1920 x 1080 grid (one canvas unit u = 1/600 of the screen height)
 const gu = (px) => (px * u * 600) / 1080;
 function numberedDot(x, y, n, hot) {
-  if (V3) {   // one line across (30), number at 15, hot = a 2 px ring half a line out
-    const r = gu(15);
+  if (V2) {   // feedback 4 Dec, smaller: 18 across (was a whole line), number 10, hot = a 2 px ring
+    const r = gu(9);
     ctx.fillStyle = `rgb(${L.ink})`;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    if (hot) { ctx.lineWidth = gu(2); ctx.strokeStyle = `rgb(${L.ink})`; ctx.beginPath(); ctx.arc(x, y, r + gu(8), 0, Math.PI * 2); ctx.stroke(); }
-    ctx.fillStyle = L.numInk;
-    ctx.font = `500 ${gu(15)}px "IBM Plex Mono", monospace`;
+    if (hot) { ctx.lineWidth = gu(2); ctx.strokeStyle = `rgb(${L.ink})`; ctx.beginPath(); ctx.arc(x, y, r + gu(6), 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = V3 ? L.numInk : "#000";
+    ctx.font = V3 ? `500 ${gu(10)}px "IBM Plex Mono", monospace` : `${gu(7)}px ${FONTS[FONT]}, monospace`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(n), x, y + gu(1));
     return;
   }
-  const r = (hot ? 9.5 : 7.5) * u;
+  const r = (hot ? 6 : 4.5) * u;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   if (LT) {                            // light: white disc, black number (moodboard 5)
@@ -628,7 +633,7 @@ function numberedDot(x, y, n, hot) {
   }
   ctx.shadowBlur = 0;
   const lt = LT;
-  ctx.font = `${lt ? 600 : 500} ${(lt ? 8 : 9) * u}px ${lt ? '"Helvetica Neue", Helvetica, Arial, sans-serif' : '"IBM Plex Mono", monospace'}`;
+  ctx.font = `${lt ? 600 : 500} ${(lt ? 5 : 5.5) * u}px ${lt ? '"Helvetica Neue", Helvetica, Arial, sans-serif' : '"IBM Plex Mono", monospace'}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(String(n), x, y + 0.5 * u);
@@ -780,7 +785,7 @@ function drawLook() {
 
   // one value next to the points being tested
   const v = hotValue();
-  if (v !== null && hot.length) {
+  if (v !== null && hot.length && !V2) {
     const p = hot.map((i) => smooth[i]).reduce((a, b) => (b.x > a.x ? b : a));   // rightmost tested point
     const x = (L.split ? p.x + RW : p.x) + (V3 ? gu(60) : 18 * u);   // V3: two lines out, clear of the ring
     ctx.shadowBlur = L.glow ? 8 * u : 0;
@@ -1101,9 +1106,10 @@ async function runTestsV2() {
   line1.textContent = "VERIFYING";
   line2.textContent = missed.length > 34 ? missed.slice(0, 33) + "…" : missed;
   for (let i = 0; i < 6; i++) { line1.textContent += " ."; await sleep(V3 ? 900 : 600); }
-  setView("face");
   if ($("jv-res")) $("jv-res").textContent = "ÉCHEC / FAILED";
-  await verdict("NO MATCHING RECORD EXISTS.", "Response cannot be verified.");
+  const v = verdict("NO MATCHING RECORD EXISTS.", "Response cannot be verified.");
+  await sleep(500); setView("face");
+  await v;
   saveSubject();
 
   // the receipt only prints; the screen says goodbye and resets for the next person
@@ -1136,7 +1142,7 @@ async function runTestsV2() {
   }
   await terminal("VERIFICATION FAILED.", "Please collect your receipt.");
   await sleep(9000);
-  await terminal("THANK YOU FOR YOUR COOPERATION.", "Next subject, please.", true);
+  await terminal("THANK YOU FOR YOUR COMPLIANCE.", "Next subject, please.", true);
   await sleep(5000);
   if (PARAMS.get("loop") !== "0") location.reload();   // back to the watching eye
 }
@@ -1206,7 +1212,7 @@ function askName(target = typedEl) {
       if (nameInput.value.trim()) nudge = setTimeout(() => hint.classList.add("nudge"), 4000);
     };
     nameInput.focus();
-    const onInput = () => { target.textContent = nameInput.value.toUpperCase(); reNudge(); };
+    const onInput = () => { target.textContent = nameInput.value.toUpperCase(); target.scrollLeft = target.scrollWidth; reNudge(); };
     const onKey = (e) => {
       if (e.key === "Enter" && nameInput.value.trim()) {
         nameInput.removeEventListener("input", onInput);
@@ -1305,7 +1311,7 @@ function showReceipt(name, restV2 = null) {
     "",
     "Please retain this receipt",
     "as proof of attempt.",
-    "Thank you for your cooperation.",
+    "Thank you for your compliance.",
   ] : [
     `${pad("STABILITY", K)}PASS`,
     `${pad("BLINK", K)}PASS`,
@@ -1323,7 +1329,7 @@ function showReceipt(name, restV2 = null) {
     "",
     "Please retain this receipt",
     "as proof of attempt.",
-    "Thank you for your cooperation.",
+    "Thank you for your compliance.",
   ];
   const el = $("receipt");
   el.replaceChildren();

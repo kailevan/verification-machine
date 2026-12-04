@@ -51,6 +51,7 @@ export async function runDump(el, lines, { ms = 2600, hold = 0, sound = null, st
   const run = (el._run = (el._run || 0) + 1);
   const live = () => el._run === run;
   el.hidden = false;
+  el.dataset.live = "";                     // stays covering the screen even while it is empty (no eye bleeding through)
   el.classList.remove("standby");
   el.textContent = "";
   const cs = getComputedStyle(el);
@@ -92,6 +93,7 @@ export async function runDump(el, lines, { ms = 2600, hold = 0, sound = null, st
   }
   if (!live() || stay) return;
   el.classList.remove("standby");
+  delete el.dataset.live;
   el.hidden = true;
   el.textContent = "";
 }

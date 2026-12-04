@@ -41,6 +41,15 @@ The screen is now an iMac (16:9, whole window). Moodboard: Canva "STORYBOARD", s
 - **Swiss pass (4 Dec):** one system for every screen. Unit = one line of 30 px on a 1920 x 1080 screen (64 x 36 squares). One family, two sizes: S 20 on 1 line (header, readings, dumps, subtitles), L 40 on 2 lines (everything the machine says). 4 columns of 13 squares, gaps of 2, sides 3 (column block centred). Head margin 1 line, foot 2. Top band 5 lines, bottom band 4, camera 27. Every line, bar, underline and gutter is 2 px. Points are one line across. `&grid=1` shows the squares and columns.
 - Same test script as V2. Serve with `python3 _serve.py`, open http://localhost:8123/?look=v3 (`&print=0&loop=0` for rehearsal).
 
+## Group feedback, 4 Dec (applies to V2 and V3)
+
+- V2 green is now full screen on the iMac and laid out exactly like V3 (same grid, bands, the four readings in one row). Every layout rule is `body[data-swiss]` in `css/v3.css`; `css/v2.css` only holds the green skin (pixel font, vignette, grain).
+- V3 blue: one shade lighter (**#08079f**), the green one's pixel eye in the opening and its grain; opening text at the small size (S).
+- Face points smaller (18 px across on 1080, was 30). The floating number next to the face is gone (the readings below already show it); all four readings stay.
+- Calmer: text screens fade in and out (0.45 s) instead of snapping; no glitch tear on cuts; the eye wall: 1 eye 1.6 s, 2x2 0.9 s, 4x4 0.9 s, then 8x8 held ~5 s; the face no longer flashes between VERIFYING and the verdict.
+- The typing field is a fixed one-line box: nothing moves when typing starts, long answers scroll inside it.
+- "Thank you for your compliance" (screen + receipt).
+
 ## Receipt printer
 
 - **Buy:** Star TSP143IV UE (USB + LAN, auto-cutter), **80 mm** paper. It is the only major brand whose current Mac driver names macOS 26 (this Mac). Second choice: Epson TM-m30III, but check its macOS 26 driver first. Avoid cheap unbranded printers (no reliable Mac driver).
