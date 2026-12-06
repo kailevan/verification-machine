@@ -1,0 +1,18 @@
+#!/bin/zsh
+# Print Test: one task (look sad, photo), then the receipt prints. Starts the local server (if it is not running) and opens the machine
+# full screen in its own Chrome window: no address bar, no tabs. Quit with Cmd+Q.
+MACHINE="/Users/kailevan/Code/IFM/carte blanche/machine"
+LOOK="v3"        # v3 = blue, v2 = green
+PRINT="1"        # 1 = print the receipt at the end (through _serve.py, raw ESC/POS over USB); 0 = off
+PY=/opt/homebrew/bin/python3; [ -x "$PY" ] || PY=/usr/bin/python3
+if ! /usr/sbin/lsof -nP -iTCP:8123 -sTCP:LISTEN >/dev/null 2>&1; then
+  cd "$MACHINE" && nohup "$PY" _serve.py >/dev/null 2>&1 &
+  for i in {1..30}; do /usr/sbin/lsof -nP -iTCP:8123 -sTCP:LISTEN >/dev/null 2>&1 && break; sleep 0.2; done
+fi
+# its own Chrome profile, so the full-screen flags work even if your normal Chrome is open
+open -na "Google Chrome" --args \
+  --user-data-dir="$HOME/Library/Application Support/VerificationMachine/chrome" \
+  --kiosk --kiosk-printing --use-fake-ui-for-media-stream \
+  --autoplay-policy=no-user-gesture-required --no-first-run --no-default-browser-check \
+  --disable-translate --disable-features=Translate \
+  "http://localhost:8123/test.html"

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verification Machine · print test</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* print tester: one task (look sad -> photo), then the receipt prints. Same blue as V3. */
+  html, body { margin: 0; height: 100%; background: #08079f; color: #fff; font: 400 20px/30px "IBM Plex Mono", monospace; overflow: hidden; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; height: 100%; padding: 60px; box-sizing: border-box; align-items: center; }
+  .cam { position: relative; aspect-ratio: 1; width: 100%; max-height: calc(100vh - 240px); max-width: calc(100vh - 240px); justify-self: end; background: #000; overflow: hidden; }
+  .cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); filter: grayscale(1) contrast(1.2); }
+  .cam .big { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; line-height: 60px; text-align: center; background: rgba(8, 7, 159, .35); }
+  .cam .flash { position: absolute; inset: 0; background: #fff; opacity: 0; transition: opacity .5s; }
+  .side { display: flex; flex-direction: column; gap: 30px; height: 100%; justify-content: center; min-width: 0; }
+  #paper { background: #fff; max-height: calc(100vh - 300px); width: auto; max-width: 100%; align-self: flex-start; image-rendering: pixelated; display: none; }
+  p { margin: 0; }
+  .keys { opacity: .75; }
+</style>
+</head>
+<body>
+<main>
+  <div class="cam"><video id="v" autoplay playsinline muted></video><div class="big" id="big">PRESS SPACE</div><div class="flash" id="flash"></div></div>
+  <div class="side">
+    <p>PRINT TEST</p>
+    <img id="paper" alt="">
+    <p id="status">One task, then the receipt prints.</p>
+    <p class="keys">SPACE look sad + print · S print with a sample photo · P reprint</p>
+  </div>
+</main>
+<script type="module">
+import { renderReceipt, printCanvas, ditherPhoto, PHOTO } from "./js/receipt.js?v=2";
+
+const $ = (id) => document.getElementById(id);
+const v = $("v"), big = $("big"), status = $("status");
+const P = new URLSearchParams(location.search);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let busy = false, last = null;
+
+navigator.mediaDevices?.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } })
+  .then((s) => { v.srcObject = s; })
+  .catch((e) => { status.textContent = "No camera (" + e.name + "). S still prints with a sample photo."; });
+
+function receiptData(photo) {
+  return {
+    subject: String(Math.floor(1000 + Math.random() * 9000)),
+    score: 54 + Math.floor(Math.random() * 18),
+    photo,
+    items: [
+      ["stability", "pass"],
+      ["blink", "pass"],
+      ["smile", "not genuine"],
+      ["sadness", (0.18 + Math.random() * 0.3).toFixed(2)],
+      ["someone you miss", "not found"],
+    ],
+  };
+}
+
+async function show(c) {
+  last = c;
+  $("paper").src = c.toDataURL();
+  $("paper").style.display = "block";
+}
+
+async function print() {
+  if (!last) return;
+  status.textContent = "PRINTING ...";
+  try {
+    const r = await printCanvas(last);
+    status.textContent = r.ok ? "PRINTED. Press SPACE to go again."
+      : r.status === 503 ? "PRINTER NOT FOUND. Is it on and plugged in?"
+      : "PRINT FAILED: " + (r.error || r.lp || r.status);
+  } catch (e) { status.textContent = "PRINT FAILED: server not reachable (" + e.message + ")"; }
+}
+
+async function lookSad() {
+  if (busy || !v.videoWidth) return;
+  busy = true;
+  big.style.display = "grid";
+  for (const t of ["LOOK SAD.", "3", "2", "1"]) { big.textContent = t; await sleep(t === "LOOK SAD." ? 1600 : 900); }
+  const side = Math.min(v.videoWidth, v.videoHeight) * 0.9;
+  const photo = ditherPhoto(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side);
+  $("flash").style.transition = "none"; $("flash").style.opacity = 1;
+  requestAnimationFrame(() => { $("flash").style.transition = "opacity .6s"; $("flash").style.opacity = 0; });
+  big.style.display = "none";
+  await show(await renderReceipt(receiptData(photo)));
+  await print();
+  big.textContent = "PRESS SPACE"; big.style.display = "grid";
+  busy = false;
+}
+
+async function sample() {
+  if (busy) return;
+  busy = true;
+  const img = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = "assets/faces/f1.png"; });
+  const side = Math.min(img.width, img.height);
+  const photo = ditherPhoto(img, (img.width - side) / 2, (img.height - side) / 2, side, false);
+  await show(await renderReceipt(receiptData(photo)));
+  if (P.get("print") !== "0") await print();
+  busy = false;
+}
+
+addEventListener("keydown", (e) => {
+  if (e.key === " ") { e.preventDefault(); lookSad(); }
+  else if (e.key === "s" || e.key === "S") sample();
+  else if (e.key === "p" || e.key === "P") print();
+});
+if (P.get("sample") === "1") sample();
+window.__done = () => status.textContent;
+</script>
+</body>
+</html>

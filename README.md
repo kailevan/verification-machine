@@ -51,15 +51,17 @@ The screen is now an iMac (16:9, whole window). Moodboard: Canva "STORYBOARD", s
 - "Thank you for your compliance" (screen + receipt).
 
 ## Receipt printer
-
-- **Buy:** Star TSP143IV UE (USB + LAN, auto-cutter), **80 mm** paper. It is the only major brand whose current Mac driver names macOS 26 (this Mac). Second choice: Epson TM-m30III, but check its macOS 26 driver first. Avoid cheap unbranded printers (no reliable Mac driver).
-- The receipt is laid out for it: 72 mm printable width, 42 characters per line, the photo exactly 576 dots wide (one pixel per printer dot), and the printed page is exactly as long as the receipt so no blank paper feeds. For 58 mm paper add `&paper=58` (48 mm, 32 characters, 384 dots).
-- **Once, before the show:** print one receipt by hand from Chrome (press P at the end) with Margins **None**, Scale **100 %**, **Headers and footers off**. Kiosk printing reuses these settings.
+- **The printer:** 80 mm USB thermal printer (arrived 2026-12-05). macOS calls it `STMicroelectronics_POS80_Printer_USB` and installs it as "Generic PostScript", which prints wrongly, so **Chrome's normal printing is not used.**
+- **How it prints:** at the end of the test the page draws the whole receipt as ONE 576-dot-wide black/white image (`js/receipt.js`) and sends it to `_serve.py` (`POST /print`). The server sends it as raw ESC/POS raster (in 240-row strips), feeds past the blade and cuts, through `lp -d STMicroelectronics_POS80_Printer_USB -o raw`. No driver needed. A different printer name: start the server with `VM_PRINTER=<name> python3 _serve.py`.
+- Every receipt is also saved to `prints/last.bin` (not in git), so it can be checked without the printer. The server says on start whether the printer is connected.
+- **Layout = the group's design handoff ("receipt a", 2026-12-06):** SUBJECT + date on one line, dithered photo (376 dots, 65% of the width; the live sad photo), score in Helvetica Neue 110 px, "human", one dashed rule, five lowercase "label · result" lines in Plex Mono 22 px. Extra white space around the photo and at the top/bottom (`TOP`, `GAP`, `BOTTOM` in `js/receipt.js`). Tested on the real printer: 48 columns and 512 dots fit.
+- **Print tester:** `test.html` (Dock app **Print Test**): SPACE = look sad → photo → prints; S = print with a sample photo; P = reprint. Score and sadness are random there.
+- Auto-print runs only on localhost (or with `&print=1`); `&print=0` turns it off. **P** at the end prints again.
 - Full research: `../visuals/receipt_printer_research.md`.
 
 ## Installation night (kiosk)
 
-1. Make the receipt printer the Mac's default printer (80 mm roll; add `&paper=58` for 58 mm).
+1. Plug in the receipt printer (USB); start `python3 _serve.py` (or the Dock app).
 2. Start Chrome full screen, printing without a dialog and sound allowed before the first key:
 
 ```
@@ -79,4 +81,4 @@ Keys during the show: any key starts, **R** restarts, **P** prints the receipt a
 ## The app (Dock)
 
 `~/Applications/Verification Machine.app` (in the Dock; a copy lives in `app/`). One click: starts the local server if needed and opens the machine full screen in its own Chrome window (own profile, so it works even while normal Chrome is open; camera allowed automatically). **Cmd+Q** quits.
-Settings at the top of `Contents/MacOS/launch`: `LOOK="v3"` (or `v2`), `PRINT="0"` → set to `1` once the receipt printer is the Mac's default printer (kiosk printing then prints with no dialog).
+Settings at the top of `Contents/MacOS/launch`: `LOOK="v3"` (or `v2`), `PRINT="1"` = print the receipt at the end (through `_serve.py`), `0` = off.

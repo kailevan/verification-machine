@@ -7,6 +7,7 @@ import { createIntro } from "./intro.js";
 import { createSound } from "./sound.js";
 import { createGrain } from "./grain.js";
 import { runDump, dumpLines } from "./dump.js";
+import { renderReceipt, printCanvas, PHOTO } from "./receipt.js";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -52,8 +53,10 @@ const INTRO_DEFAULT = { light: "seq", dark: "seq", green: "seq", system: "seq" }
 const DEBUG = PARAMS.get("debug") === "1";
 const INTRO = INTROS.includes(PARAMS.get("intro")) ? PARAMS.get("intro") : INTRO_DEFAULT[LOOK] || "head";
 
-// receipt printer: 80 mm roll by default (?paper=58 for 58 mm), prints by itself at the end (?print=0 to stop)
+// receipt printer: 80 mm roll by default (?paper=58 for 58 mm), prints by itself at the end (?print=0 to stop).
+// Printing goes through the local server (_serve.py, POST /print), which sends raw ESC/POS to the printer.
 const PAPER = PARAMS.get("paper") === "58" ? 58 : 80;
+const RCOLS = 48, RK = 16;   // 48 characters a line (tested on the POS80, 2026-12-06), label column 16
 // auto-print only on the installation Mac (localhost); on the public link the receipt just shows on screen
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const AUTO_PRINT = PARAMS.get("print") === "1" || (LOCAL && PARAMS.get("print") !== "0");
@@ -1114,12 +1117,12 @@ async function runTestsV2() {
 
   // the receipt only prints; the screen says goodbye and resets for the next person
   const wrap = (str, n) => { const out = []; let ln = ""; for (const w of str.split(" ")) { if ((ln + " " + w).trim().length > n) { out.push(ln); ln = w; } else ln = (ln + " " + w).trim(); } if (ln) out.push(ln); return out; };
-  const COLS = PAPER === 58 ? 32 : 42, K = PAPER === 58 ? 17 : 20;
+  const COLS = RCOLS, K = RK;
   const pad = (x, n) => (x + " ".repeat(n)).slice(0, n);
   showReceipt("", [
     `${pad("STABILITY", K)}PASS`,
     `${pad("SMILE", K)}INSINCERE`,
-    `${pad("", K)}ACCEPTED, PROVISIONAL`,
+    `${pad("", K)}PROVISIONAL PASS`,
     `${pad("SADNESS", K)}${sadPeak} / 0.80`,
     `${pad("", K)}INSUFFICIENT`,
     "-".repeat(COLS),
@@ -1244,7 +1247,7 @@ function capturePortrait() {
     const fw = (x1 - x0) * vw, fh = (y1 - y0) * vh;
     const side = Math.max(fw, fh) * 1.9;                       // square, head and shoulders
     const sx = ((x0 + x1) / 2) * vw - side / 2, sy = ((y0 + y1) / 2) * vh - side * 0.42;
-    const px = PAPER === 58 ? 384 : 576;                       // printer dots across the paper
+    const px = PAPER === 58 ? 384 : PHOTO;                     // printer dots across (PHOTO = 65% of the 576-dot receipt)
     const c = document.createElement("canvas");
     c.width = c.height = px;
     const g = c.getContext("2d");
@@ -1273,21 +1276,9 @@ function dither(c) {
   g.putImageData(img, 0, 0);
 }
 
-// the printed page is exactly as long as the receipt, so the printer feeds no blank paper
-function setPrintPage(lines, photo) {
-  const w = PAPER === 58 ? 48 : 72;                 // printable width in mm
-  const fontMM = PAPER === 58 ? 2.5 : 2.857;        // 32 / 42 monospace characters fill the width
-  const h = Math.ceil(lines * fontMM * 1.3 + (photo ? w + 6 : 0) + 4 + 14);
-  let st = document.getElementById("pageSize");
-  if (!st) { st = document.createElement("style"); st.id = "pageSize"; document.head.append(st); }
-  st.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; } @media print { .receipt { font-size: ${fontMM}mm !important; width: ${w}mm !important; } }`;
-}
-
 function showReceipt(name, restV2 = null) {
   const d = new Date();
-  // a full line of the printer: 42 characters on 80 mm paper (72 mm printable), 32 on 58 mm (48 mm printable)
-  const COLS = PAPER === 58 ? 32 : 42;
-  const K = PAPER === 58 ? 17 : 20;   // label column
+  const COLS = RCOLS, K = RK;
   const pad = (s, n) => (s + " ".repeat(n)).slice(0, n);
   const rule = "-".repeat(COLS);
   const score = 54 + Math.floor(Math.random() * 18);
@@ -1299,7 +1290,7 @@ function showReceipt(name, restV2 = null) {
     `${pad("TIME", K)}${d.toTimeString().slice(0, 8)}`,
     rule,
   ];
-  const caption = [`FIG. 1  SUBJECT ${subjectNo}, ATTEMPTING SADNESS`.slice(0, COLS), rule];
+  const caption = [`FIG. 1  SUBJECT ${subjectNo},`, "ATTEMPTING SADNESS.", rule];
   const rest = restV2 ? [
     ...restV2,
     "-".repeat(COLS),
@@ -1309,8 +1300,7 @@ function showReceipt(name, restV2 = null) {
     "VERIFICATION FAILED.",
     "This result is final.",
     "",
-    "Please retain this receipt",
-    "as proof of attempt.",
+    "Please retain this receipt as proof of attempt.",
     "Thank you for your compliance.",
   ] : [
     `${pad("STABILITY", K)}PASS`,
@@ -1318,7 +1308,7 @@ function showReceipt(name, restV2 = null) {
     `${pad("SMILE", K)}NOT GENUINE`,
     `${pad("SADNESS", K)}${sadPeak} / 0.80`,
     `${pad("", K)}INSUFFICIENT`,
-    `${pad("PERSON MISSED", K)}${name.slice(0, 15)}`,
+    `${pad("PERSON MISSED", K)}${name.slice(0, COLS - K)}`,
     `${pad("", K)}UNVERIFIABLE`,
     rule,
     `${pad("HUMANITY SCORE", K)}${score}%`,
@@ -1327,8 +1317,7 @@ function showReceipt(name, restV2 = null) {
     "VERIFICATION FAILED.",
     "This result is final.",
     "",
-    "Please retain this receipt",
-    "as proof of attempt.",
+    "Please retain this receipt as proof of attempt.",
     "Thank you for your compliance.",
   ];
   const el = $("receipt");
@@ -1343,9 +1332,22 @@ function showReceipt(name, restV2 = null) {
   }
   el.append(pre(rest));
   el.hidden = false;
-  setPrintPage(top.length + (sadShot ? caption.length : 0) + rest.length, !!sadShot);
-  if (AUTO_PRINT) setTimeout(() => window.print(), 800);   // silent with Chrome --kiosk-printing
+  // printed = the design handoff layout (js/receipt.js), not these screen lines
+  lastPrint = {
+    subject: subjectNo, date: d, score, photo: sadShot,
+    items: [["stability", "pass"], ["blink", "pass"], ["smile", "not genuine"], ["sadness", sadPeak], ["someone you miss", "not found"]],
+  };
+  if (AUTO_PRINT) setTimeout(printReceipt, 800);
 }
+
+// sends the receipt to the local server, which drives the thermal printer (see _serve.py)
+let lastPrint = null;
+async function printReceipt() {
+  if (!lastPrint) return;
+  try { await printCanvas(await renderReceipt(lastPrint)); }
+  catch (e) { console.warn("[print] failed", e); }
+}
+
 
 // ---------- camera + tracking (shared by the start button and the opening sequence) ----------
 const CAM = { video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false };
@@ -1413,7 +1415,7 @@ $("start").addEventListener("click", async (e) => {
 window.addEventListener("keydown", (e) => {
   if (document.activeElement === nameInput) return;
   if (e.key === "r" || e.key === "R") location.reload();
-  if ((e.key === "p" || e.key === "P") && !$("receipt").hidden) window.print();
+  if ((e.key === "p" || e.key === "P") && !$("receipt").hidden) printReceipt();
   if ($("intro") && L && !["l", "L", "h", "H", "r", "R", "p", "P"].includes(e.key)) {
     e.preventDefault();
     if (seq) seq.press(); else $("start").click();
