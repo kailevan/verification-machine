@@ -1,5 +1,5 @@
 /* =========================================================
-   V3 (?look=v3), 4 Dec: the screen is now an iMac. Crash-screen blue #08079f (one shade lighter than #030284 sampled from the moodboard, feedback 4 Dec) + white.
+   V3 (?look=v3), 4 Dec: the screen is now an iMac. Blue #0100d5 (colour-picked 7 Dec from the group's "PLEASE STAND BY" photo) + white.
    Since 4 Dec V2 (green) uses this same layout: every rule is body[data-swiss]; v2.css only changes the skin.
    Swiss pass (swiss-design skill), one system for every screen:
      unit      one line = 30 px of a 1920 x 1080 screen  ->  the screen is exactly 64 x 36 squares
@@ -23,7 +23,7 @@ body[data-swiss] {
   --band-top: calc(var(--line) * 5);
   --band-bot: calc(var(--line) * 4);
   --v: calc(var(--u) * 3);                 /* the old 640-wide unit, for the shared rules */
-  --blue: #08079f; --white: #f2f2f2;
+  --blue: #0100d5; --white: #f2f2f2;
   --intro-bg: var(--blue); --intro-ink: var(--white);
   background: var(--blue);
 }
@@ -166,8 +166,8 @@ body[data-swiss] #clock { display: inline; }
 }
 .film:hover { opacity: 1; }
 .film.off { display: none; }
-.film a { display: flex; gap: 10px; padding: 6px 10px; color: #f2f2f2; background: rgba(8, 7, 159, 0.85); border: 1px solid rgba(242, 242, 242, 0.35); text-decoration: none; cursor: pointer; }
-.film a.on { background: #f2f2f2; color: #08079f; }
+.film a { display: flex; gap: 10px; padding: 6px 10px; color: #f2f2f2; background: rgba(1, 0, 213, 0.85); border: 1px solid rgba(242, 242, 242, 0.35); text-decoration: none; cursor: pointer; }
+.film a.on { background: #f2f2f2; color: #0100d5; }
 .film span { margin-top: 4px; color: rgba(242, 242, 242, 0.6); font-size: 9px; }
 body[data-swiss][data-clean] .prompt { display: none; }
 
@@ -200,4 +200,44 @@ body[data-swiss]:not([data-bands])[data-mode="eyes"] .screen::before, body[data-
 body[data-swiss]:not([data-bands])[data-mode="dive"] .prompt, body[data-swiss]:not([data-bands])[data-mode="eye"] .prompt,
 body[data-swiss]:not([data-bands])[data-mode="eyes"] .prompt { background: var(--box); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 /* the grain lies over everything, the opening included, so the texture never changes at a cut */
-body[data-swiss] .grain { z-index: 12; pointer-events: none; }
+body[data-swiss] .grain { z-index: 100; pointer-events: none; }   /* over everything: text, eyes, dumps, receipt, intro */
+
+/* 7 Dec: the deleted words on the keystroke screens, struck through with one line */
+body[data-swiss] #flash1 s { text-decoration-thickness: calc(var(--stroke) * 1.5); }
+
+/* 7 Dec: a typing field and its hint laid out before the question types (no jump), invisible until then */
+body[data-swiss] .flash .pending { visibility: hidden; }
+/* 7 Dec: the live keystroke readings on the typing screen: line 33 like the face readings, the note on line 32 */
+body[data-swiss] .krd {
+  position: absolute; left: var(--x0); top: calc(100% - var(--line) * 4);
+  display: grid; grid-template-columns: repeat(4, var(--col)); column-gap: var(--gap);
+  font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em; text-align: left; color: var(--white);
+}
+body[data-swiss] .krd[hidden] { display: none; }
+body[data-swiss] .krd .krd-note { grid-column: 1 / -1; margin: 0; font-size: var(--S); line-height: var(--line); }
+
+/* ---------- 7 Dec (group feedback) ----------
+   face screens: the header loses SUBJECT, the instruction drops to S on one line, the top box shrinks to 3 lines */
+body[data-swiss] .top #subject { visibility: hidden; }
+body[data-swiss] .prompt { font-size: var(--S); line-height: var(--line); letter-spacing: 0.1em; gap: var(--S); }
+body[data-swiss]:not([data-bands]) .screen::before { height: calc(var(--line) * 3); }
+/* filming page: FACE SCAN · NO UI = camera and points only */
+body.noui .top, body.noui .prompt, body.noui .readout { visibility: hidden; }
+body.noui .screen::before, body.noui .screen::after { opacity: 0 !important; }
+.film-cam { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.film-cam a { justify-content: center; }
+.film-label { margin: 6px 0 0; padding: 4px 10px; color: #f2f2f2; font-size: 10px; letter-spacing: 0.1em; background: rgba(1, 0, 213, 0.85); justify-self: start; }
+
+/* B&W / HARD camera: the dark grain goes grey too, so nothing tints the picture blue */
+body[data-cam="bw"] #grain2, body[data-cam="hard"] #grain2 { filter: grayscale(1); }
+
+/* 7 Dec, Swiss pass on the face-screen bars (whole lines only, one line of air inside each box, all round):
+     top box     lines 1-4 (30-150): air · header (line 2) · instruction (line 3) · air
+     bottom box  lines 32-34 (960-1050): air · readings (line 33) · air
+   both boxes sit one line from the screen edge, two lines from the sides; the text sits one line inside them */
+body[data-swiss] .top { top: calc(var(--line) * 2); }
+body[data-swiss] .prompt { top: calc(var(--line) * 3); gap: var(--line); }
+body[data-swiss]:not([data-bands]) .screen::before { top: var(--line); height: calc(var(--line) * 4); }
+body[data-swiss]:not([data-bands]) .screen::after { bottom: var(--line); height: calc(var(--line) * 3); }
+/* filming page with the menu closed: no mouse cursor in the shot */
+body.film-rec, body.film-rec * { cursor: none !important; }

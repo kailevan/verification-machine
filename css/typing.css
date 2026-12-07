@@ -1,0 +1,55 @@
+/* =========================================================
+   typing.html: the typing test on its own (7 Dec), in the same system as the main V3 screens:
+   blue #0100d5 + white, IBM Plex Mono, a 1920 x 1080 stage of 30 px lines, S 20/30 and L 40/60,
+   4 columns of 390 px, 60 px gaps, 90 px sides, 2 px lines.
+     line 1   header row (unit · subject · clock)
+     middle   one text screen at a time, L, on the axis
+     line 33  four readings, one per column, a faint 2 px bar under each
+   ========================================================= */
+html, body { margin: 0; height: 100%; background: #0100d5; overflow: hidden; }
+.stage {
+  position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--k, 0.5));
+  background: #0100d5; color: #f2f2f2;
+  font: 400 20px/30px "IBM Plex Mono", ui-monospace, monospace; letter-spacing: 0.1em;
+}
+.stage p { margin: 0; }
+
+.top { position: absolute; top: 30px; left: 90px; right: 90px; display: flex; }
+.top span { flex: 1; }
+.top span:nth-child(2) { text-align: center; }
+.top span:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* the text screen: centred, half a line above the middle (same padding as the main .flash) */
+.screen {
+  position: absolute; inset: 0; padding: 150px 90px 180px;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  transition: opacity 0.45s ease;
+}
+.screen.out { opacity: 0; }
+.screen .l { font-size: 40px; line-height: 60px; letter-spacing: 0.02em; max-width: 1740px; text-wrap: balance; }
+.screen .l s { text-decoration-thickness: 3px; }
+.ghost { visibility: hidden; }
+
+/* the typed answer: the two middle columns, one empty L line under the question, a 2 px underline */
+.entry {
+  width: 840px; margin-top: 60px; height: 60px; text-align: left; white-space: nowrap; overflow: hidden;
+  font-size: 40px; line-height: 60px; letter-spacing: 0.02em; border-bottom: 2px solid #f2f2f2;
+  display: flex; justify-content: flex-end;       /* a long answer scrolls left, the caret stays in view */
+}
+.entry span { white-space: pre; }
+.entry .caret { flex: none; width: 24px; height: 4px; align-self: center; margin-top: 30px; margin-left: 2px; background: #f2f2f2; animation: blink 1s steps(1) infinite; }
+.entry.short { justify-content: flex-start; }
+.hint { margin-top: 30px; }
+.hint.on { animation: blink 1s steps(1) infinite; }
+
+/* line 33: the readings */
+.readout { position: absolute; left: 90px; top: 990px; display: grid; grid-template-columns: repeat(4, 390px); column-gap: 60px; transition: opacity 0.6s; }
+.readout.off { opacity: 0; }
+.rd { display: grid; grid-template-columns: 1fr auto; }
+.rd b { font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.rd i { grid-column: 1 / -1; height: 2px; background: rgba(242, 242, 242, 0.25); }
+
+#grain, #grain2 { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 100; }
+#ta { position: absolute; left: -9999px; top: 0; opacity: 0; }
+@keyframes blink { 50% { opacity: 0; } }

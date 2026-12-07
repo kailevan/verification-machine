@@ -6,11 +6,11 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   /* print tester: one task (look sad -> photo), then the receipt prints. Same blue as V3. */
-  html, body { margin: 0; height: 100%; background: #08079f; color: #fff; font: 400 20px/30px "IBM Plex Mono", monospace; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #0100d5; color: #fff; font: 400 20px/30px "IBM Plex Mono", monospace; overflow: hidden; }
   main { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; height: 100%; padding: 60px; box-sizing: border-box; align-items: center; }
   .cam { position: relative; aspect-ratio: 1; width: 100%; max-height: calc(100vh - 240px); max-width: calc(100vh - 240px); justify-self: end; background: #000; overflow: hidden; }
   .cam video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); filter: grayscale(1) contrast(1.2); }
-  .cam .big { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; line-height: 60px; text-align: center; background: rgba(8, 7, 159, .35); }
+  .cam .big { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; line-height: 60px; text-align: center; background: rgba(1, 0, 213, .35); }
   .cam .flash { position: absolute; inset: 0; background: #fff; opacity: 0; transition: opacity .5s; }
   .side { display: flex; flex-direction: column; gap: 30px; height: 100%; justify-content: center; min-width: 0; }
   #paper { background: #fff; max-height: calc(100vh - 300px); width: auto; max-width: 100%; align-self: flex-start; image-rendering: pixelated; display: none; }

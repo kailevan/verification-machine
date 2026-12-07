@@ -39,7 +39,7 @@
     <canvas id="stage"></canvas>
 
     <header class="top">
-      <span>IDENTITY VERIFICATION UNIT</span>
+      <span>HUMANITY ASSESSMENT UNIT</span>
       <span id="subject">SUBJECT —</span>
       <span id="clock">00:00:00</span>
     </header>
@@ -52,8 +52,18 @@
       <p id="typed" class="typed"></p>
     </section>
 
-    <div class="flash" id="flash"><div class="dlg"><div class="prev" id="flashPrev"></div><p id="flash1"></p><p id="flash2"></p></div></div>
+    <div class="flash" id="flash"><div class="dlg"><div class="prev" id="flashPrev"></div><p id="flash1"></p><p id="flash2"></p></div>
+      <!-- while they type "something only a human would say": what is being measured, live -->
+      <div class="krd" id="krd" hidden>
+        <p class="krd-note">EVERY KEY IS RECORDED, INCLUDING THE ONES YOU DELETE.</p>
+        <div class="rd"><span>KEYS</span><b id="k-keys">0</b><i></i></div>
+        <div class="rd"><span>SPEED</span><b id="k-wpm">- WPM</b><i></i></div>
+        <div class="rd"><span>PAUSES</span><b id="k-pauses">0</b><i></i></div>
+        <div class="rd"><span>CORRECTIONS</span><b id="k-corr">0</b><i></i></div>
+      </div>
+    </div>
     <canvas class="grain" id="grain" hidden></canvas>
+    <canvas class="grain grain-dark" id="grain2" hidden></canvas>   <!-- V3: dark speckles so the grain also shows on white (text, receipt) -->
 
     <div class="receipt" id="receipt" hidden></div>
 

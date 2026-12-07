@@ -24,7 +24,7 @@ const PAL = {
 };
 // V3: white line drawing on crash-screen blue, full resolution, faint noise; the boot is a memory dump
 // feedback 4 Dec: one shade lighter, and the pixel eye of V2 (1-bit, white on blue)
-PAL.v3 = { bg: "#08079f", bgRgb: [8, 7, 159], ink: [242, 242, 242], faces: "glow", glow: 0, noise: 0.05, inPlace: true, dump: true, pixel: true };
+PAL.v3 = { bg: "#0100d5", bgRgb: [1, 0, 213], ink: [242, 242, 242], faces: "glow", glow: 0, noise: 0.05, inPlace: true, dump: true, pixel: true };
 // the pixel screen is 320 wide; its height follows the window (240 on 4:3, 180 on the iMac's 16:9) so the eye never stretches
 const PIX_W = 320;
 let PIX_H = 240;
@@ -39,7 +39,8 @@ const LOSE_MS = 1500;   // how long nobody must be seen before going back to idl
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export function createIntro({ host, look, getFace, sound, ensureCamera, subjectNo, onFile, debug, onDone, visitors = [] }) {
+// film: "wander" (the pixel eye looks around and blinks, nobody needed) or "blink" (it slowly closes and opens), for the filming page
+export function createIntro({ host, look, getFace, sound, ensureCamera, subjectNo, onFile, debug, onDone, visitors = [], film = null }) {
   const P = PAL[look] || PAL.light;
   { const r = host.getBoundingClientRect(); if (r.width) PIX_H = Math.round((PIX_W * r.height) / r.width); }
   const ink = (a = 1) => `rgba(${P.ink.join(",")},${a})`;
@@ -199,6 +200,24 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
   }
 
   function update(now) {
+    if (film) {
+      if (film === "wander") {
+        if (now > nextSaccade) {
+          const still = Math.random() < 0.25;
+          tgx = still ? 0 : Math.random() * 2 - 1;
+          tgy = still ? 0 : (Math.random() * 2 - 1) * 0.6;
+          nextSaccade = now + 1100 + Math.random() * 2600;
+        }
+        if (now > nextBlink) { blinkAt = now; nextBlink = now + 3500 + Math.random() * 5000; }
+      } else {                                  // a slow close and open every 4.2 s, looking straight out
+        tgx = 0; tgy = 0;
+        const c = now % 4200;
+        st.open = c < 1200 ? 1 : c < 1900 ? 1 - (c - 1200) / 700 : c < 2500 ? 0 : c < 3300 ? (c - 2500) / 800 : 1;
+      }
+      st.gx += (tgx - st.gx) * 0.2;
+      st.gy += (tgy - st.gy) * 0.2;
+      return;
+    }
     const f = readFace(now);
     if (!running) {
       let w = stage;
@@ -444,6 +463,6 @@ export function createIntro({ host, look, getFace, sound, ensureCamera, subjectN
     onDone();
   }
 
-  host.addEventListener("click", press);
-  return { press };
+  if (!film) host.addEventListener("click", press);
+  return { press, stop() { alive = false; window.removeEventListener("resize", fit); } };
 }

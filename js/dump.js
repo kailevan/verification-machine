@@ -47,7 +47,8 @@ function corrupt(line, amount, width) {
 // el: a <pre> that covers the screen. Real lines type in fast, then the bottom of the screen corrupts.
 // standby: end on an empty blue screen with one small centred line ("PLEASE STAND BY")
 // hold: the finished, corrupted screen stays this long before it cuts. A newer runDump on the same element stops this one.
-export async function runDump(el, lines, { ms = 2600, hold = 0, sound = null, standby = "", stay = false } = {}) {
+// clean: the lines just type out in order, no corrupted rows and no break-up (used once the machine is working, not booting)
+export async function runDump(el, lines, { ms = 2600, hold = 0, sound = null, standby = "", stay = false, clean = false } = {}) {
   const run = (el._run = (el._run || 0) + 1);
   const live = () => el._run === run;
   el.hidden = false;
@@ -58,7 +59,7 @@ export async function runDump(el, lines, { ms = 2600, hold = 0, sound = null, st
   const charW = (parseFloat(cs.fontSize) || 17) * 0.6;
   const fullW = Math.floor((el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / charW);
   const width = Math.max(...lines.map((l) => l.length), fullW || 72);
-  const total = Math.max(lines.length + 10, Math.ceil(window.innerHeight / Math.max(12, parseFloat(getComputedStyle(el).lineHeight) || 22)));
+  const total = clean ? lines.length : Math.max(lines.length + 10, Math.ceil(window.innerHeight / Math.max(12, parseFloat(getComputedStyle(el).lineHeight) || 22)));
   const t0 = performance.now();
   const shown = [];
   let lastTick = 0;
@@ -66,13 +67,14 @@ export async function runDump(el, lines, { ms = 2600, hold = 0, sound = null, st
     const step = (now) => {
       if (!live()) return res();
       const p = Math.min(1, (now - t0) / ms);
-      const want = Math.floor(Math.min(1, p / 0.7) * total);   // the screen is full at 70%, then it degrades
+      const want = clean ? Math.ceil(p * total) : Math.floor(Math.min(1, p / 0.7) * total);   // the screen is full at 70%, then it degrades
       while (shown.length < want) {
         const i = shown.length;
         shown.push(i < lines.length ? lines[i] : corrupt(pick(lines), 0.35 + Math.random() * 0.5, width));
       }
       const rows = shown.map((l, i) => {
         const depth = i / total;                                   // lower rows corrupt more
+        if (clean) return l;
         const rot = Math.max(0, (p - 0.45) * 2.2) * Math.max(0, depth - 0.35) * 2;
         return rot > 0.02 && Math.random() < 0.9 ? corrupt(l, Math.min(1, rot), width) : l;
       });

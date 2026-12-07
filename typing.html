@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verification Machine · typing test</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/typing.css?v=2">
+</head>
+<body>
+<div class="stage" id="stage">
+  <header class="top"><span>HUMANITY ASSESSMENT UNIT</span><span id="subj">SUBJECT 4813</span><span id="clock">00:00.0</span></header>
+
+  <section class="screen" id="ask">
+    <p class="l">TYPE SOMETHING ONLY A HUMAN WOULD SAY.</p>
+    <div class="entry short" id="entry"><span id="typed"></span><span class="caret"></span></div>
+    <p class="hint" id="hint">PRESS ENTER TO CONFIRM</p>
+  </section>
+  <section class="screen out" id="say"><p class="l" id="s1"></p><p class="l" id="s2"></p></section>
+
+  <aside class="readout" id="readout">
+    <div class="rd"><span>KEYS</span><b id="r-keys">0</b><i></i></div>
+    <div class="rd"><span>SPEED</span><b id="r-wpm">- WPM</b><i></i></div>
+    <div class="rd"><span>PAUSES</span><b id="r-pauses">0</b><i></i></div>
+    <div class="rd"><span>CORRECTIONS</span><b id="r-corr">0</b><i></i></div>
+  </aside>
+  <canvas id="grain"></canvas><canvas id="grain2" class="g2"></canvas>
+</div>
+<textarea id="ta" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+<script type="module" src="js/typing.js?v=3"></script>
+</body>
+</html>

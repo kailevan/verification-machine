@@ -8,6 +8,7 @@ import { createSound } from "./sound.js";
 import { createGrain } from "./grain.js";
 import { runDump, dumpLines } from "./dump.js";
 import { renderReceipt, printCanvas, PHOTO } from "./receipt.js";
+import { recordKeys } from "./keystrokes.js";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -64,7 +65,7 @@ document.documentElement.style.setProperty("--paper", PAPER === 58 ? "48mm" : "7
 if (LOOK !== "current") document.body.dataset.look = LOOK;   // the old demo stays untouched
 if (V3) {
   document.body.dataset.look = "v3";
-  document.querySelector(".top span").textContent = "IDENTITY VERIFICATION UNIT";
+  document.querySelector(".top span").textContent = "HUMANITY ASSESSMENT UNIT";
 } else if (V2) {
   document.body.dataset.look = "v2"; document.body.dataset.font = FONT;
   document.querySelector(".top span").textContent = "VERIFICATION UNIT";
@@ -118,7 +119,7 @@ const LOOKS = {
   },
   // 2000s office face-matching software: colour low-res webcam, red/blue boxes, X on the eyes
   // V3: blue duotone camera (shadows crash-screen blue, highlights near white), white numbered points
-  v3: { bg: "#08079f", ink: "242,242,242", numInk: "#08079f", cam: "grayscale(1) contrast(1.5) brightness(1.05)", eyeCam: "grayscale(1) contrast(2.1) brightness(1.1)", duo: true, tint: null, dim: 0, grain: 0.07, glow: false, split: false },
+  v3: { bg: "#0100d5", ink: "242,242,242", numInk: "#0100d5", cam: "grayscale(1) contrast(1.5) brightness(1.05)", eyeCam: "grayscale(1) contrast(2.1) brightness(1.1)", duo: true, tint: null, dim: 0, grain: 0.07, glow: false, split: false },
   system: { bg: "#d4d0c8", ink: "0,0,0", numInk: "#000", cam: "none", tint: null, dim: 0, grain: 0, glow: false, split: false },
 };
 const L = V3 ? LOOKS.v3 : V2 ? { ...LOOKS.dark, glow: false } : LOOKS[LOOK] || null;   // V2 draws the camera like DARK (green phosphor)
@@ -129,6 +130,9 @@ const sound = L ? createSound() : null;
 const GRAIN_INK = { dark: [150, 255, 150], light: [11, 11, 11], green: [6, 43, 10], system: [0, 0, 0] };
 const grain = L ? createGrain($("grain"), V3 ? [242, 242, 242] : V2 ? GRAIN_INK.dark : GRAIN_INK[LOOK], LOOK === "system" && !V2 ? 0.14 : 0.26, false, true) : null;
 grain?.show();   // the noise stays on the whole time, over the full screen
+// V3: a second layer of blue speckles, invisible on the blue but visible on everything white (text, receipt), so the grain sits over all of it
+const grain2 = V3 ? createGrain($("grain2"), [1, 0, 213], 0.3, false, false) : null;
+grain2?.show();
 
 // 16 points, numbered 0-15 like the moodboard (forehead, brows, eyes, cheeks, nose, mouth, jaw, chin)
 const DOTS = [10, 109, 338, 105, 55, 285, 334, 33, 263, 234, 454, 1, 132, 361, 13, 152];
@@ -167,7 +171,7 @@ function caretOn(el) {
   if (el) el.classList.add("cur");
 }
 async function typeTo(el, text, token, ms) {
-  if (V2) return typeInPlace(el, text, token, ms);
+  if (V2 || V3) return typeInPlace(el, text, token, ms);   // letters appear where they stay
   for (const ch of text) {
     if (token !== sayToken) return false;
     el.textContent += ch;
@@ -204,6 +208,7 @@ async function say(a, b = "") {
   line1.textContent = "";
   line2.textContent = "";
   if (L) {
+    if ((V2 || V3) && b) { const gh = document.createElement("span"); gh.className = "ghost"; gh.textContent = b; line2.append(gh); }
     caretOn(line1);
     if (!(await typeTo(line1, a, token, TYPE_MS))) return;
     if (b) { await sleep(LINE_MS); caretOn(line2); await typeTo(line2, b, token, TYPE_MS); }
@@ -220,10 +225,11 @@ async function say(a, b = "") {
 // verdicts: in the minimal looks they take over the whole screen (moodboard 2, inverted)
 // text-only screens: the camera disappears, the line types out alone
 // append = keep the previous lines above (dimmed) and continue under them, like a terminal log
-async function terminal(a, b = "", append = false) {
+// opts.entry: the typing field and its hint are laid out (invisible) before the question types, so nothing moves
+async function terminal(a, b = "", append = false, opts = {}) {
   const token = ++sayToken;
   const f1 = $("flash1"), f2 = $("flash2"), prev = $("flashPrev");
-  if (append && $("flash").classList.contains("on") && LOOK !== "system" && !V2) {
+  if (append && $("flash").classList.contains("on") && LOOK !== "system" && !V2 && !V3) {   // V2/V3: one screen at a time, no log above
     for (const el of [f1, f2]) {
       if (!el.textContent) continue;
       const p = document.createElement("p");
@@ -247,9 +253,18 @@ async function terminal(a, b = "", append = false) {
   if (!wasOn) glitch();
   $("flash").classList.add("on");
   grain?.show();
-  if (V2 && b) { f2.innerHTML = ""; const gh = document.createElement("span"); gh.className = "ghost"; gh.textContent = b; f2.append(gh); }
+  if ((V2 || V3) && b) { f2.innerHTML = ""; const gh = document.createElement("span"); gh.className = "ghost"; gh.textContent = b; f2.append(gh); }
+  let pending = [];
+  if (opts.entry) {
+    $("flash").querySelectorAll(".enter-hint").forEach((h) => h.remove());
+    const hint = Object.assign(document.createElement("p"), { className: "enter-hint pending", textContent: "PRESS ENTER TO CONFIRM" });
+    f2.classList.add("entry", "pending");
+    f2.after(hint);
+    pending = [f2, hint];
+  }
   caretOn(f1);
   if (!(await typeTo(f1, a, token, TYPE_MS))) return;
+  pending.forEach((el) => el.classList.remove("pending"));
   if (b) { await sleep(LINE_MS); caretOn(f2); await typeTo(f2, b, token, TYPE_MS); }
 }
 function terminalOff() {
@@ -430,21 +445,72 @@ function drawCameraLook() {
   ctx.beginPath();
   ctx.rect(0, 0, RW, H);
   ctx.clip();
-  ctx.filter = L.cam;
+  ctx.filter = V3 ? "none" : L.cam;
   ctx.setTransform(-view.sc, 0, 0, view.sc, view.tx + view.cx * view.sc, view.ty - view.cy * view.sc);
   ctx.drawImage(video, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.filter = "none";
+  if (V3) grade(ctx, RW, H);
   if (L.duo) duotone(ctx, RW, H);
   camFx(RW);
+  if (silhouette) drawSilhouette();
   ctx.restore();
 }
 
-// V3: grey camera -> blue duotone. Black becomes the crash-screen blue, white stays near white (like the wall of eyes)
-function duotone(g, w, h) {
+// the stillness test: a head-and-shoulders outline over the camera. Dashed while the head moves, solid once it is still.
+let silhouette = false;
+function drawSilhouette() {
+  const lw = Math.max(2, H / 540), cx = W / 2, cy = H * 0.42, ry = H * 0.24, rx = ry * 0.76;
+  const still = face && stab > 0.8;
+  ctx.save();
+  ctx.strokeStyle = "rgba(242,242,242,0.95)";
+  ctx.lineWidth = lw;
+  ctx.setLineDash(still ? [] : [lw * 6, lw * 6]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  const neck = cy + ry * 0.93, sh = cy + ry * 1.45;
+  for (const d of [-1, 1]) {
+    ctx.moveTo(cx + d * rx * 0.42, neck);
+    ctx.quadraticCurveTo(cx + d * rx * 0.46, sh - ry * 0.12, cx + d * rx * 1.25, sh);
+    ctx.quadraticCurveTo(cx + d * rx * 2.25, sh + ry * 0.12, cx + d * rx * 2.4, H + lw);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// V3 camera colour, to compare (7 Dec): ?cam=blue (duotone, the default) · faded (black and white, a faint blue in the shadows)
+// · bw (plain black and white) · hard (black and white, high contrast). On the filming page: C switches.
+const CAM_TINTS = ["blue", "faded", "bw", "hard"];
+let camTint = CAM_TINTS.includes(PARAMS.get("cam")) ? PARAMS.get("cam") : "blue";
+// Safari ignores ctx.filter, so V3 makes its grey and contrast with blend modes instead (same result in Chrome and Safari)
+const gradeTmp = document.createElement("canvas");
+function grade(g, w, h) {
   g.save();
-  g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(205,234,255)"; g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = "screen"; g.fillStyle = "rgb(8,7,159)"; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = "saturation"; g.fillStyle = "#808080"; g.fillRect(0, 0, w, h);   // all colour out
+  const passes = camTint === "hard" ? 3 : 1, alpha = camTint === "hard" ? 1 : camTint === "blue" ? 0.7 : 0.4;
+  if (gradeTmp.width !== g.canvas.width || gradeTmp.height !== g.canvas.height) { gradeTmp.width = g.canvas.width; gradeTmp.height = g.canvas.height; }
+  const t = gradeTmp.getContext("2d");
+  g.globalCompositeOperation = "overlay"; g.globalAlpha = alpha;
+  for (let i = 0; i < passes; i++) {                                                           // contrast: the picture over itself
+    t.clearRect(0, 0, w, h); t.drawImage(g.canvas, 0, 0, w, h, 0, 0, w, h);
+    g.drawImage(gradeTmp, 0, 0, w, h, 0, 0, w, h);
+  }
+  if (camTint === "hard") { g.globalCompositeOperation = "screen"; g.globalAlpha = 0.12; g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); }
+  g.restore();
+}
+// the dark grain layer is blue speckles; with a black and white camera it turns grey, or it would tint the picture blue (css)
+const markTint = () => { document.body.dataset.cam = camTint; };
+markTint();
+// grey camera -> the chosen tint. "blue": black becomes the screen blue, white stays near white (like the wall of eyes)
+function duotone(g, w, h) {
+  if (camTint === "bw" || camTint === "hard") return;
+  g.save();
+  if (camTint === "faded") {
+    g.globalCompositeOperation = "screen"; g.globalAlpha = 0.22; g.fillStyle = "rgb(1,0,213)"; g.fillRect(0, 0, w, h);
+  } else {
+    g.globalCompositeOperation = "multiply"; g.fillStyle = "rgb(205,234,255)"; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = "screen"; g.fillStyle = "rgb(1,0,213)"; g.fillRect(0, 0, w, h);
+  }
   g.restore();
 }
 
@@ -549,6 +615,7 @@ function drawEyeView() {
 // "eye":  the same push-in, then one huge eye that keeps creeping closer.
 const RING = 40, ring = [];   // the last frames of the eye, small and grey
 let ringAt = 0, lastGrid = 1;
+let wallNow = false;   // filming page: the grid is there at once, no build-up
 let wallMax = 8;              // how far the eye multiplies: 8 (2 -> 4 -> 8) or 3 (one step, like the 3 x 3 monitor wall)
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 function drawEyeV3() {
@@ -568,7 +635,7 @@ function drawEyeV3() {
   if (covered) viewT0 = performance.now();                                    // nothing starts while a text screen hides it
 
   // Kai 4 Dec: get to the big wall quicker, then stay on it longer (1 eye 1.6 s, 2x2 0.9 s, 4x4 0.9 s, then 8x8)
-  const grid = viewMode === "eye" ? 1 : t < 1600 ? 1 : wallMax === 3 ? 3 : t < 2500 ? 2 : t < 3400 ? 4 : 8;
+  const grid = viewMode === "eye" ? 1 : wallNow ? wallMax : t < 1600 ? 1 : wallMax === 3 ? 3 : t < 2500 ? 2 : t < 3400 ? 4 : 8;
   if (grid !== lastGrid) { lastGrid = grid; if (grid > 1) { sound?.shutter(); glitch(160); } }
 
   // keep the recent frames of the eye (for the delayed cells)
@@ -576,7 +643,7 @@ function drawEyeV3() {
     let f = ring[ringAt % RING];
     if (!f) { f = document.createElement("canvas"); f.width = 480; f.height = Math.round(480 / asp); ring[ringAt % RING] = f; }
     const g = f.getContext("2d");
-    g.save(); g.filter = L.eyeCam; g.translate(f.width, 0); g.scale(-1, 1);
+    g.save(); g.filter = V3 ? "none" : L.eyeCam; g.translate(f.width, 0); g.scale(-1, 1);
     g.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, f.width, f.height);
     g.restore();
     ringAt++;
@@ -585,7 +652,7 @@ function drawEyeV3() {
   ctx.save();
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   if (grid === 1) {
-    ctx.filter = L.eyeCam;
+    ctx.filter = V3 ? "none" : L.eyeCam;
     ctx.translate(W, 0); ctx.scale(-1, 1);
     ctx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
   } else {
@@ -597,6 +664,7 @@ function drawEyeV3() {
     }
   }
   ctx.restore();
+  grade(ctx, W, H);
   duotone(ctx, W, H);
   camFx(W);
   if (grid > 1) {                                   // blue gutters, like the frames of a monitor wall
@@ -955,11 +1023,11 @@ function holdFor(pred, ms) {
 async function runTests() {
   if (V2) return runTestsV2();
   if (L) {
-    await terminal("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
-    await atLeast(readTime("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera."), until(() => !!face));
+    await terminal("HUMANITY ASSESSMENT REQUIRED.", "Please be seated facing the camera.");
+    await atLeast(readTime("HUMANITY ASSESSMENT REQUIRED.", "Please be seated facing the camera."), until(() => !!face));
     if (LOOK === "system") searchMatches();
   } else {
-    await say("IDENTITY VERIFICATION REQUIRED.", "Please be seated facing the camera.");
+    await say("HUMANITY ASSESSMENT REQUIRED.", "Please be seated facing the camera.");
     await until(() => !!face);
   }
   await sleep(800);
@@ -1036,14 +1104,19 @@ async function runTests() {
 
 // ---------- V2: fewer physical tests, more psyche ----------
 async function runTestsV2() {
-  await terminal("IDENTITY VERIFICATION REQUIRED.", "Please remain seated.");
-  await atLeast(readTime("IDENTITY VERIFICATION REQUIRED.", "Please remain seated."), until(() => !!face));
+  await terminal("HUMANITY ASSESSMENT REQUIRED.", "Please remain seated.");
+  await atLeast(readTime("HUMANITY ASSESSMENT REQUIRED.", "Please remain seated."), until(() => !!face));
   await sleep(300);
 
-  // stillness, watched as a wall of the visitor's own eye
-  setView(V3 ? "dive" : "eyes");
+  // stillness: first the camera with an outline to hold still in (dashed while moving, solid when still),
+  // then the machine watches it as a wall of the visitor's own eye
+  setView("face");
+  silhouette = true;
   await instruct("PLEASE REMAIN STILL.", "Measuring stability.");
-  await atLeast(MIN_ROUND.still, until(holdFor(() => face && stab > 0.8, 2500)));
+  await atLeast(3000, until(holdFor(() => face && stab > 0.8, 2500)));
+  silhouette = false;
+  setView(V3 ? "dive" : "eyes");
+  await sleep(MIN_ROUND.still);
   await notice("STABILITY CONFIRMED.", "Subject is sufficiently still.");
   setView("face");
   await sleep(200);
@@ -1077,33 +1150,14 @@ async function runTestsV2() {
     await verdict("NO RESPONSE DETECTED.", "Silence logged as hesitation.");
   } else {
     saveAnswer(said);
-    if (V3) {
-      await runDump($("dump"), dumpLines({
-        head: ["*** ANALYSING RESPONSE  0x0000A1F3 (0x00000004,0x8A2C1B20,0x00000000,0x805D297E)", "LANGUAGE_MODEL_COMPARE", "",
-          `INPUT: "${clip(said.toUpperCase(), 60)}"`],
-        tail: ["Comparing with every response on file.", "Do not leave the seat during analysis."],
-      }), { ms: 3600, hold: 700, sound, standby: "PLEASE STAND BY" });
-    } else {
-      await terminal("ANALYSING RESPONSE", "", true);
-      for (let i = 0; i < 4; i++) { $("flash1").textContent += " ."; await sleep(380); }
-    }
-    const q = `"${clip(said.toUpperCase(), 64)}"`;
-    const vs = `Compared with ${an.onFile.toLocaleString("en-US")} responses on file.`;
-    await terminal(q, vs, true);
-    await sleep(readTime(q, vs));
-    const l1 = `SIMILAR RESPONSES: ${an.pct}%.`;
-    const l2 = an.top ? `Most common word: ${an.top} (${an.topPct}%).` : "No common words found.";
-    await terminal(l1, l2, true);
-    await sleep(readTime(l1, l2));
-    if (an.pct >= 8) await verdict("RESPONSE IS STATISTICALLY COMMON.", "Humanity not established.");
-    else await verdict("RESPONSE IS ORIGINAL.", "Originality is not a reliable human trait.");
+    await keystrokeScreens(said, an);
   }
   await sleep(250);
 
   // the last question, typed; while it "verifies", the machine stares at one huge close-up of your eye
-  await terminal("TYPE THE NAME OF SOMEONE YOU MISS.", "", true);
+  await terminal("TYPE THE NAME OF SOMEONE YOU MISS.", "", true, { entry: true });
   const missed = await askName($("flash2"));
-  setView("eye");
+  setView("face");   // Kai 7 Dec: the face while it verifies, not the eye
   terminalOff();
   ++sayToken;
   line1.textContent = "VERIFYING";
@@ -1129,20 +1183,14 @@ async function runTestsV2() {
     "STATEMENT",
     ...(said ? wrap(`"${said.toUpperCase()}"`, COLS).slice(0, 4) : ["(NO RESPONSE)"]),
     `${pad("SIMILAR TO", K)}${said ? an.pct + "% OF SUBJECTS" : "-"}`,
-    `${pad("ORIGINALITY", K)}${said ? an.orig : "0.00"}`,
+    ...(typing?.paused ? [`${pad("PAUSE", K)}COPYING SUSPECTED`] : []),
+    ...(typing?.deleted.length ? [`${pad("DELETIONS", K)}REVISING SUSPECTED`] : []),
+    ...(typing && !typing.paused && !typing.deleted.length ? [`${pad("TYPING", K)}TOO FLUENT`] : []),
+    `${pad("AI-GENERATED", K)}${typing ? typing.ai + "%" : "-"}`,
     "-".repeat(COLS),
     `${pad("PERSON MISSED", K)}${missed.slice(0, COLS - K)}`,
     `${pad("", K)}UNVERIFIABLE`,
   ]);
-  if (V3) {
-    terminalOff();
-    await runDump($("dump"), dumpLines({
-      head: [`*** STOP: 0x000000H5 (0x${subjectNo.padStart(8, "0")},0x00000050,0x00000000,0x00000000)`, "SUBJECT_NOT_HUMAN", "",
-        "A problem has been detected and verification has been stopped to protect the system.", ""],
-      tail: ["If this is the first time you have seen this screen, you are not the first.", "Humanity could not be established. This result is final."],
-      rows: 16,
-    }), { ms: 4600, hold: 1400, sound });
-  }
   await terminal("VERIFICATION FAILED.", "Please collect your receipt.");
   await sleep(9000);
   await terminal("THANK YOU FOR YOUR COMPLIANCE.", "Next subject, please.", true);
@@ -1153,9 +1201,47 @@ async function runTestsV2() {
 const clip = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
 
 // typed on the keyboard (no microphone), on a text screen
+// every key is recorded, the deleted ones too (js/keystrokes.js)
+let typing = null, saidRaw = "";
 async function speakTest() {
-  await terminal("TYPE SOMETHING ONLY A HUMAN WOULD SAY.", "", true);
-  return (await askName($("flash2"))).toLowerCase();
+  const krd = $("krd");
+  krd.hidden = false;                                  // what is measured, live, while they type
+  const show = (id, v) => { $(id).textContent = v; };
+  show("k-keys", "0"); show("k-wpm", "- WPM"); show("k-pauses", "0"); show("k-corr", "0");
+  await terminal("TYPE SOMETHING ONLY A HUMAN WOULD SAY.", "", true, { entry: true });
+  const rec = recordKeys(nameInput, (m) => {
+    show("k-keys", m.keys); show("k-wpm", m.wpm ? `${m.wpm} WPM` : "- WPM"); show("k-pauses", m.pauses); show("k-corr", m.corrections);
+  });
+  const said = await askName($("flash2"));
+  saidRaw = nameInput.value.trim();
+  typing = rec.stop(saidRaw);
+  krd.hidden = true;
+  return said.toLowerCase();
+}
+
+// the answer, analysed: every human sign is read as a sign of AI, one text screen at a time
+async function keystrokeScreens(said, an) {
+  const t = typing;
+  const screen = async (a, b = "", hold) => { await terminal(a, b); await sleep(hold ?? readTime(a, b)); };
+  await screen("YOUR TYPING HAS BEEN ANALYSED.", "Every key was recorded, even the deleted ones.");
+  if (t.paused) await screen(`YOU STOPPED TYPING FOR ${t.pauseS} SECONDS${t.after ? ` BEFORE "${t.after}"` : ""}.`, "Pauses like this are common when text is copied.");
+  if (t.deleted.length) {
+    const frag = `"${clip(t.deleted[0], 40)}"`, a = `YOU WROTE ${frag} AND DELETED IT.`, b = "This is common when AI text is being edited.";
+    await terminal(a, b);
+    const f1 = $("flash1"), i = f1.textContent.indexOf(frag);
+    if (i >= 0) {                                   // the deleted words, struck through
+      const st = document.createElement("s");
+      st.textContent = frag;
+      f1.replaceChildren(f1.textContent.slice(0, i), st, f1.textContent.slice(i + frag.length));
+    }
+    await sleep(readTime(a, b));
+  }
+  if (!t.paused && !t.deleted.length) await screen("YOU TYPED WITHOUT PAUSING OR CORRECTING.", "Fluent typing is common when text is generated.");
+  const q = `"${clip(said.toUpperCase(), 64)}"`;
+  await screen(q, `Similar to ${an.pct}% of ${an.onFile.toLocaleString("en-US")} responses on file.`);
+  await screen(`YOUR ANSWER IS ${t.ai}% LIKELY TO BE AI-GENERATED.`, "This result is based on the words you used.");
+  await screen("THIS ASSESSMENT WAS MADE BY AN AUTOMATED SYSTEM.", "It cannot explain its result.");
+  await verdict("HUMAN AUTHORSHIP NOT ESTABLISHED.", "Your answer cannot be confirmed as your own.");
 }
 
 // ---------- V2: the answers on file (made-up seed + everyone who sat here before) ----------
@@ -1203,10 +1289,13 @@ function askName(target = typedEl) {
     // under the field: how to finish. If they typed and then stop for 4 s without ENTER, the line blinks
     let hint = null, nudge = 0;
     if (!classic) {
-      hint = document.createElement("p");
-      hint.className = "enter-hint";
-      hint.textContent = "PRESS ENTER TO CONFIRM";
-      target.after(hint);
+      hint = target.nextElementSibling?.classList.contains("enter-hint") ? target.nextElementSibling : null;
+      if (!hint) {
+        hint = document.createElement("p");
+        hint.className = "enter-hint";
+        hint.textContent = "PRESS ENTER TO CONFIRM";
+        target.after(hint);
+      }
     }
     const reNudge = () => {
       if (!hint) return;
@@ -1283,7 +1372,7 @@ function showReceipt(name, restV2 = null) {
   const rule = "-".repeat(COLS);
   const score = 54 + Math.floor(Math.random() * 18);
   const top = [
-    "IDENTITY VERIFICATION UNIT",
+    "HUMANITY ASSESSMENT UNIT",
     rule,
     `${pad("SUBJECT", K)}${subjectNo}`,
     `${pad("DATE", K)}${d.toLocaleDateString("en-GB")}`,
@@ -1335,7 +1424,17 @@ function showReceipt(name, restV2 = null) {
   // printed = the design handoff layout (js/receipt.js), not these screen lines
   lastPrint = {
     subject: subjectNo, date: d, score, photo: sadShot,
-    items: [["stability", "pass"], ["blink", "pass"], ["smile", "not genuine"], ["sadness", sadPeak], ["someone you miss", "not found"]],
+    items: [["stability", "pass"], ["blink", "pass"], ["smile", "not genuine"], ["sadness", sadPeak],
+      ...(typing?.paused ? [["pause", "copying suspected"]] : []),
+      ...(typing?.deleted.length ? [["deletions", "revising suspected"]] : []),
+      ...(typing && !typing.paused && !typing.deleted.length ? [["typing", "too fluent"]] : []),
+      ...(typing ? [["text", `${typing.ai}% ai-generated`]] : []),
+      ["someone you miss", "not found"]],
+    notes: typing ? [
+      "you wrote:", `"${saidRaw.toLowerCase()}"`,
+      ...(typing.deleted.length ? ["", "you deleted:", ...typing.deleted.slice(0, 3).map((f) => ({ t: `"${f.toLowerCase()}"`, strike: true }))] : []),
+      "", "assessed by: automated system.",
+    ] : [],
   };
   if (AUTO_PRINT) setTimeout(printReceipt, 800);
 }
@@ -1444,7 +1543,7 @@ function renderIntro() {
   const onFile = 4812 + loadSubjects().length;
   const T = {
     head: `${CROSSES}
-      <div class="ihead"><span>IDENTITY VERIFICATION UNIT</span><span>SUBJECT ${subjectNo}</span><span class="iclock">00:00:00</span></div>
+      <div class="ihead"><span>HUMANITY ASSESSMENT UNIT</span><span>SUBJECT ${subjectNo}</span><span class="iclock">00:00:00</span></div>
       ${HEAD_SVG}<span class="intro-no"><b>${no3}</b> &nbsp;&mdash;&middot;&mdash;</span>`,
     oval: `${CROSSES}
       <svg class="oval" viewBox="0 0 240 300" aria-hidden="true">
@@ -1506,52 +1605,72 @@ if (L && INTRO === "seq" && !FILM) {
   ensureCamera();
 }
 // ---------- filming page: ?look=v3&film ----------
-// Every shot on its own key, held until the next key. SPACE replays the shot, T shows/hides the text, H hides the menu.
+// Every composition on its own key, held until the next key. SPACE replays the shot, T hides the text,
+// C switches the camera colour, H hides the menu. The camera colour can also be set with &cam=blue|faded|bw|hard.
 if (FILM) {
   $("intro")?.remove();
   $("switch").classList.add("off");
   ensureCamera();
   const dumpEl = $("dump");
+  let filmEye = null;
+  const stopEye = () => { filmEye?.stop(); filmEye = null; $("filmEye")?.remove(); };
   const stopDump = () => { dumpEl._run = (dumpEl._run || 0) + 1; dumpEl.hidden = true; dumpEl.classList.remove("standby"); dumpEl.textContent = ""; };
-  const camShot = (mode, a, b = "") => { stopDump(); terminalOff(); ++sayToken; setView("face"); setView(mode); line1.textContent = a; line2.textContent = b; caretOn(null); };
+  const reset = (noUi = false) => { wallNow = false; stopEye(); stopDump(); terminalOff(); ++sayToken; document.body.classList.toggle("noui", noUi); };
+  const camShot = (mode, a, b = "", noUi = false) => { reset(noUi); setView("face"); setView(mode); line1.textContent = a; line2.textContent = b; caretOn(null); };
+  const pixelEye = (mode) => {                       // the opening's 1-bit eye, on its own
+    reset();
+    const host = Object.assign(document.createElement("section"), { className: "intro", id: "filmEye" });
+    screenEl.append(host);
+    filmEye = createIntro({ host, look: "v3", getFace: () => face, sound, ensureCamera, subjectNo, onFile: 0, debug: false, onDone() {}, film: mode });
+  };
+  const dump = (clean) => { reset(); runDump(dumpEl, dumpLines({
+    head: ["*** VERIFICATION UNIT v3.0  0x00000001 (0x00000000,0xC00E0FF0,0xFFFFEFD4,0xC0000000)", "HUMANITY_MODEL_LOAD", "",
+      `CAMERA: OK   SUBJECTS ON FILE: 4,812   SUBJECT ASSIGNED: ${subjectNo}`],
+    tail: ["Loading every known human trait.", "Remain seated and look at the screen."],
+  }), { ms: 4200, hold: 900, sound, standby: "PLEASE STAND BY", stay: true, clean }); };
   const SHOTS = {
-    1: ["EYE WALL 8 x 8", () => { wallMax = 8; camShot("dive", "PLEASE REMAIN STILL.", "Measuring stability."); }],
-    2: ["EYE WALL 3 x 3", () => { wallMax = 3; camShot("dive", "PLEASE REMAIN STILL.", "Measuring stability."); }],
-    3: ["ONE EYE", () => camShot("eye", "VERIFYING . . . . . .")],
-    4: ["FACE + POINTS", () => { highlight = "mouth"; camShot("face", "SMILE LIKE YOU MEAN IT."); }],
-    5: ["LOADING DUMP", () => { stopDump(); terminalOff(); runDump(dumpEl, dumpLines({
-      head: ["*** VERIFICATION UNIT v3.0  0x00000001 (0x00000000,0xC00E0FF0,0xFFFFEFD4,0xC0000000)", "HUMANITY_MODEL_LOAD", "",
-        `CAMERA: OK   SUBJECTS ON FILE: 4,812   SUBJECT ASSIGNED: ${subjectNo}`],
-      tail: ["Loading every known human trait.", "Remain seated and look at the screen."],
-    }), { ms: 4200, hold: 900, sound, standby: "PLEASE STAND BY", stay: true }); }],
-    6: ["CRASH", () => { stopDump(); terminalOff(); runDump(dumpEl, dumpLines({
-      head: [`*** STOP: 0x000000H5 (0x${subjectNo.padStart(8, "0")},0x00000050,0x00000000,0x00000000)`, "SUBJECT_NOT_HUMAN", "",
-        "A problem has been detected and verification has been stopped to protect the system.", ""],
-      tail: ["If this is the first time you have seen this screen, you are not the first.", "Humanity could not be established. This result is final."],
-      rows: 16,
-    }), { ms: 4600, sound, stay: true }); }],
-    7: ["PLEASE STAND BY", () => { stopDump(); terminalOff(); dumpEl.hidden = false; dumpEl.classList.add("standby"); dumpEl.textContent = "PLEASE STAND BY"; }],
-    8: ["SO, WHAT DO YOU FEEL?", () => { stopDump(); terminal("SO, WHAT DO YOU FEEL?"); }],
+    1: ["PIXEL EYE · WANDERING", () => pixelEye("wander")],
+    2: ["PIXEL EYE · OPEN / CLOSE", () => pixelEye("blink")],
+    3: ["ONE BIG EYE", () => camShot("eye", "VERIFYING . . . . . .")],
+    4: ["EYES · GRID 8 x 8", () => { wallMax = 8; camShot("dive", "PLEASE REMAIN STILL.", "Measuring stability."); wallNow = true; }],
+    5: ["EYES · GRID 3 x 3", () => { wallMax = 3; camShot("dive", "PLEASE REMAIN STILL.", "Measuring stability."); wallNow = true; }],
+    6: ["LOADING CODE · GLITCH", () => dump(false)],
+    7: ["LOADING CODE · CLEAN", () => dump(true)],
+    8: ["FACE SCAN · WITH UI", () => { camShot("face", "SMILE LIKE YOU MEAN IT."); highlight = "mouth"; }],
+    9: ["FACE SCAN · NO UI", () => camShot("face", "", "", true)],
+    q: ["PLEASE STAND BY", () => { reset(); dumpEl.hidden = false; dumpEl.classList.add("standby"); dumpEl.textContent = "PLEASE STAND BY"; }],
+    w: ["SO, WHAT DO YOU FEEL?", () => { reset(); terminal("SO, WHAT DO YOU FEEL?"); }],
   };
   const menu = document.createElement("nav");
-  menu.className = "film";
-  menu.innerHTML = Object.entries(SHOTS).map(([k, [name]]) => `<a data-k="${k}"><b>${k}</b>${name}</a>`).join("")
-    + `<a href="?look=v3"><b>0</b>FULL RUN</a><span>SPACE replay · T text · H hide</span>`;
-  document.body.append(menu);
-  let cur = "4";
-  const play = (k) => {
-    cur = k; highlight = null; SHOTS[k][1]();
-    menu.querySelectorAll("a").forEach((a) => a.classList.toggle("on", a.dataset.k === k));
+  menu.className = "film off";                       // hidden while filming: ENTER (or H) opens and closes it
+  const tintRow = () => `<p class="film-label">CAMERA COLOUR · C</p><div class="film-cam">${CAM_TINTS.map((t) => `<a data-cam="${t}" class="${t === camTint ? "on" : ""}">${t === "bw" ? "B&amp;W" : t.toUpperCase()}</a>`).join("")}</div><p class="film-label">SHOTS</p>`;
+  const drawMenu = () => {
+    menu.innerHTML = tintRow() + Object.entries(SHOTS).map(([k, [name]]) => `<a data-k="${k}" class="${k === cur ? "on" : ""}"><b>${k.toUpperCase()}</b>${name}</a>`).join("")
+      + `<a data-full><b>0</b>FULL RUN</a><span>ENTER menu · SPACE replay · T text</span>`;
   };
-  menu.addEventListener("click", (e) => { const a = e.target.closest("a[data-k]"); if (a) play(a.dataset.k); });
+  document.body.append(menu);
+  let cur = "8";
+  const play = (k) => { cur = k; highlight = null; SHOTS[k][1](); drawMenu(); };
+  const setTint = (t) => { camTint = t; markTint(); drawMenu(); };
+  const fullRun = () => { location.search = `?look=v3${camTint !== "blue" ? `&cam=${camTint}` : ""}`; };
+  menu.addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    if (a.dataset.k) play(a.dataset.k);
+    else if (a.dataset.cam) setTint(a.dataset.cam);
+    else if ("full" in a.dataset) fullRun();
+  });
   window.addEventListener("keydown", (e) => {
     sound?.resume();
-    if (SHOTS[e.key]) play(e.key);
-    else if (e.key === "0") location.search = "?look=v3";
-    else if (e.key === " ") { e.preventDefault(); play(cur); }
-    else if (e.key === "t" || e.key === "T") document.body.toggleAttribute("data-clean");
-    else if (e.key === "h" || e.key === "H") menu.classList.toggle("off");
+    const k = e.key.toLowerCase();
+    if (SHOTS[k]) play(k);
+    else if (k === "0") fullRun();
+    else if (k === " ") { e.preventDefault(); play(cur); }
+    else if (k === "t") document.body.toggleAttribute("data-clean");
+    else if (k === "c") setTint(CAM_TINTS[(CAM_TINTS.indexOf(camTint) + 1) % CAM_TINTS.length]);
+    else if (k === "h" || k === "enter") { menu.classList.toggle("off"); document.body.classList.toggle("film-rec", menu.classList.contains("off")); }
   });
+  document.body.classList.add("film-rec");
   play(cur);
 }
 

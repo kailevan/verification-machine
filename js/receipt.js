@@ -17,14 +17,16 @@ const two = (n) => String(n).padStart(2, "0");
 export const stamp = (d = new Date()) =>
   `${two(d.getDate())}/${two(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${two(d.getHours())}:${two(d.getMinutes())}`;
 
-// data = { subject, score, items: [[label, result], ...], photo: dataURL|null }
+// data = { subject, score, items: [[label, result], ...], photo: dataURL|null,
+//          notes: optional block under a second rule, each entry a string or { t, strike } (struck through = deleted text) }
 export async function renderReceipt(data) {
   await Promise.all([document.fonts.load(`400 22px ${MONO}`), document.fonts.load(`400 110px ${HELV}`)]).catch(() => {});
   const photo = data.photo ? await loadImg(data.photo) : null;
 
   const M = 20;                                           // side margin
+  const notes = wrapNotes(data.notes || [], W - 2 * M);
   const TOP = 60, GAP = 64, BOTTOM = 90;                  // paper above the header, white space around the photo, paper after the last line
-  const H = TOP + 18 + GAP + (photo ? PHOTO + GAP : 0) + 84 + 14 + 22 + 30 + 2 + 30 + data.items.length * 35 + BOTTOM;
+  const H = TOP + 18 + GAP + (photo ? PHOTO + GAP : 0) + 84 + 14 + 22 + 30 + 2 + 30 + data.items.length * 35 + (notes.length ? 30 + 2 + 30 + notes.length * 30 : 0) + BOTTOM;
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d");
@@ -57,6 +59,18 @@ export async function renderReceipt(data) {
 
   g.font = `400 22px ${MONO}`;
   for (const [k, v] of data.items) { y += 24; g.fillText(`${k} · ${v}`, W / 2, y); y += 11; }
+
+  if (notes.length) {                                     // the typing record: what was said, what was deleted
+    y += 30;
+    for (let x = M; x < W - M; x += 12) g.fillRect(x, y, 6, 2);
+    y += 2 + 30;
+    g.font = `400 20px ${MONO}`;
+    for (const n of notes) {
+      y += 22; g.fillText(n.t, W / 2, y);
+      if (n.strike) { const w = g.measureText(n.t).width; g.fillRect(W / 2 - w / 2, y - 7, w, 2); }
+      y += 8;
+    }
+  }
 
   threshold(c);                                           // thermal paper has no grey
   return c;
@@ -107,6 +121,24 @@ function threshold(c) {
   const g = c.getContext("2d"), img = g.getImageData(0, 0, c.width, c.height), d = img.data;
   for (let i = 0; i < d.length; i += 4) { const v = d[i] < 170 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
   g.putImageData(img, 0, 0);
+}
+
+// splits each note into lines that fit the paper (20px mono), keeping the strike flag
+function wrapNotes(notes, max) {
+  const g = document.createElement("canvas").getContext("2d");
+  g.font = `400 20px ${MONO}`;
+  const out = [];
+  for (const raw of notes) {
+    const n = typeof raw === "string" ? { t: raw } : raw;
+    if (!n.t) { out.push({ t: "" }); continue; }
+    let ln = "";
+    for (const w of n.t.split(" ")) {
+      const next = ln ? ln + " " + w : w;
+      if (ln && g.measureText(next).width > max) { out.push({ t: ln, strike: n.strike }); ln = w; } else ln = next;
+    }
+    out.push({ t: ln, strike: n.strike });
+  }
+  return out;
 }
 
 const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
