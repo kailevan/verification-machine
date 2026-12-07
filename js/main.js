@@ -2,7 +2,8 @@
 // Webcam -> MediaPipe Face Landmarker (478 points + 52 face movements) -> drawn as data on a 4:3 "CRT".
 // Key: R = restart.
 
-import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+// face tracking (MediaPipe 0.10.14), its wasm and the face model are kept in vendor/ so the machine runs without internet
+import { FaceLandmarker, FilesetResolver } from "../vendor/mediapipe/vision_bundle.mjs";
 import { createIntro } from "./intro.js";
 import { createSound } from "./sound.js";
 import { createGrain } from "./grain.js";
@@ -10,8 +11,8 @@ import { runDump, dumpLines } from "./dump.js";
 import { renderReceipt, printCanvas, PHOTO } from "./receipt.js";
 import { recordKeys } from "./keystrokes.js";
 
-const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
-const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const WASM = new URL("../vendor/mediapipe/wasm", import.meta.url).href;
+const MODEL = new URL("../vendor/mediapipe/face_landmarker.task", import.meta.url).href;
 
 const $ = (id) => document.getElementById(id);
 const screenEl = $("screen");
