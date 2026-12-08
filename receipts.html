@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verification Machine · receipt designs</title>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<style>
+  /* look only: the exact images that go to the printer, side by side. No camera, nothing prints. */
+  html, body { margin: 0; background: #0100d5; color: #fff; font: 400 16px/24px "IBM Plex Mono", monospace; }
+  header { padding: 30px 40px 0; }
+  main { display: flex; gap: 40px; padding: 30px 40px 60px; align-items: flex-start; overflow-x: auto; }
+  figure { margin: 0; flex: 0 0 auto; }
+  figcaption { margin-bottom: 12px; opacity: .8; }
+  img { display: block; width: 288px; background: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.35); image-rendering: pixelated; }
+  /* 576 dots at half size = roughly the real 80 mm width on a laptop screen */
+</style>
+</head>
+<body>
+<header>RECEIPT DESIGNS · exactly what prints, one per ending of the typing test · nothing prints from this page</header>
+<main id="m"></main>
+<script type="module">
+import { renderReceipt, ditherPhoto } from "./js/receipt.js?v=3";
+
+const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+async function face(src) {
+  const i = await load(src);
+  const side = Math.min(i.naturalWidth, i.naturalHeight);
+  return ditherPhoto(i, (i.naturalWidth - side) / 2, (i.naturalHeight - side) / 2, side, false);
+}
+const base = [["stability", "pass"], ["blink", "pass"], ["smile", "not genuine"], ["sadness", "0.27"]];
+const end = ["", "assessed by: automated system."];
+const CASES = [
+  { title: "1 · paused while typing", face: "f1", score: 62,
+    items: [...base, ["pause", "copying suspected"], ["text", "71% ai-generated"], ["someone you miss", "not found"]],
+    notes: ["you wrote:", '"i still call my grandmother\'s number"', ...end] },
+  { title: "2 · deleted something", face: "f3", score: 58,
+    items: [...base, ["deletions", "revising suspected"], ["text", "84% ai-generated"], ["someone you miss", "not found"]],
+    notes: ["you wrote:", '"i am scared all the time"', "", "you deleted:", { t: '"i don\'t know"', strike: true }, { t: '"sometimes"', strike: true }, ...end] },
+  { title: "3 · typed without pausing", face: "f6", score: 66,
+    items: [...base, ["typing", "too fluent"], ["text", "93% ai-generated"], ["someone you miss", "not found"]],
+    notes: ["you wrote:", '"i love the smell of rain"', ...end] },
+  { title: "4 · typed nothing", face: "f8", score: 54,
+    items: [...base, ["someone you miss", "not found"]], notes: [] },
+];
+for (const c of CASES) {
+  const canvas = await renderReceipt({ subject: String(1000 + Math.floor(Math.random() * 9000)), score: c.score, items: c.items, notes: c.notes, photo: await face(`assets/faces/${c.face}.png`) });
+  const fig = document.createElement("figure");
+  fig.innerHTML = `<figcaption>${c.title}</figcaption>`;
+  const img = new Image(); img.src = canvas.toDataURL(); fig.append(img);
+  document.getElementById("m").append(fig);
+}
+</script>
+</body>
+</html>

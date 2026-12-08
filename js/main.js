@@ -28,6 +28,12 @@ const INK = "230,236,228";
 // ---------- looks: ?look=current | dark | light | green  (key L cycles) ----------
 const LOOK_ORDER = ["current", "dark", "light", "green", "system"];
 const PARAMS = new URLSearchParams(location.search);
+// the blue V3 is THE machine: the plain link opens it (Kai 8 Dec, GitHub link as a backup)
+if (!PARAMS.has("look")) { PARAMS.set("look", "v3"); history.replaceState(null, "", "?" + PARAMS.toString().replace(/=(?=&|$)/g, "")); }
+// full screen on the first key press or click (a browser only allows it after one); ESC leaves it
+const goFull = () => { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
+addEventListener("keydown", goFull, true);
+addEventListener("pointerdown", goFull, true);
 // V2 (group feedback, 30 Nov): the LIGHT layout in green phosphor, one big pixel font (40 columns), centred text,
 // emotional questions instead of physical tests, eye close-ups, previous visitors in the faces grid, a closing screen.
 // V3 (4 Dec, the screen is now an iMac): 16:9 full screen, crash-screen blue (#030284, sampled from the moodboard),
@@ -1033,7 +1039,7 @@ async function runTests() {
   }
   await sleep(800);
 
-  await instruct("PLEASE REMAIN STILL.", "Measuring stability.");
+  await instruct("PLEASE REMAIN STILL.");
   await atLeast(MIN_ROUND.still, until(holdFor(() => face && stab > 0.8, 3000)));
   await notice("STABILITY CONFIRMED.", "Subject is sufficiently still.");
   await sleep(L ? 300 : 1400);
@@ -1105,15 +1111,17 @@ async function runTests() {
 
 // ---------- V2: fewer physical tests, more psyche ----------
 async function runTestsV2() {
-  await terminal("HUMANITY ASSESSMENT REQUIRED.", "Please remain seated.");
-  await atLeast(readTime("HUMANITY ASSESSMENT REQUIRED.", "Please remain seated."), until(() => !!face));
+  // storyboard 8 Dec: one short line per screen, no second lines
+  await terminal("HI!");
+  await sleep(readTime("HI!") + 600);
+  await terminal("HUMANITY ASSESSMENT REQUIRED.");
+  await atLeast(readTime("HUMANITY ASSESSMENT REQUIRED."), until(() => !!face));
   await sleep(300);
 
-  // stillness: first the camera with an outline to hold still in (dashed while moving, solid when still),
+  // stillness: first the plain camera (Kai 8 Dec: no outline) until still,
   // then the machine watches it as a wall of the visitor's own eye
   setView("face");
-  silhouette = true;
-  await instruct("PLEASE REMAIN STILL.", "Measuring stability.");
+  await instruct("PLEASE REMAIN STILL.");
   await atLeast(3000, until(holdFor(() => face && stab > 0.8, 2500)));
   silhouette = false;
   setView(V3 ? "dive" : "eyes");
@@ -1123,22 +1131,20 @@ async function runTestsV2() {
   await sleep(200);
 
   highlight = "mouth";
-  await instruct("SMILE LIKE YOU MEAN IT.");
+  await instruct("SMILE.");
   await atLeast(MIN_ROUND.smile, until(holdFor(() => smile() > 0.5, 1000)));
   await verdict("INSINCERITY DETECTED.", "Please attempt again.");
   await sleep(250);
-  await instruct("SMILE.", "Mean it this time.");
+  await instruct("SMILE.");
   await atLeast(MIN_ROUND.smile, until(holdFor(() => smile() > 0.5, 1000)));
   await notice("SMILE ACCEPTED.", "Accepted on a provisional basis.");
   await sleep(200);
 
   highlight = "sad";
-  await instruct("DISPLAY SADNESS.", "Duration: 5 seconds.");
-  for (let i = 5; i > 0; i--) {
-    line2.textContent = String(i);
-    if (i === 2) { sadShot = capturePortrait(); sound?.shutter(); }
-    await sleep(1000);
-  }
+  await instruct("DISPLAY SADNESS.");
+  await sleep(3000);
+  sadShot = capturePortrait(); sound?.shutter();
+  await sleep(2000);
   sadPeak = (0.18 + Math.random() * 0.2).toFixed(2);
   await verdict("SADNESS INSUFFICIENT.", `Measured ${sadPeak}. Required 0.80.`);
   await sleep(250);
@@ -1156,14 +1162,13 @@ async function runTestsV2() {
   await sleep(250);
 
   // the last question, typed; while it "verifies", the machine stares at one huge close-up of your eye
-  await terminal("TYPE THE NAME OF SOMEONE YOU MISS.", "", true, { entry: true });
+  await terminal("TYPE SOMEONE YOU MISS.", "", true, { entry: true });
   const missed = await askName($("flash2"));
   setView("face");   // Kai 7 Dec: the face while it verifies, not the eye
   terminalOff();
   ++sayToken;
-  line1.textContent = "VERIFYING";
-  line2.textContent = missed.length > 34 ? missed.slice(0, 33) + "…" : missed;
-  for (let i = 0; i < 6; i++) { line1.textContent += " ."; await sleep(V3 ? 900 : 600); }
+  line2.textContent = "";
+  for (let i = 0; i < 6; i++) { line1.textContent = "VERIFYING" + ".".repeat(i % 3 + 1); await sleep(V3 ? 900 : 600); }
   if ($("jv-res")) $("jv-res").textContent = "ÉCHEC / FAILED";
   const v = verdict("NO MATCHING RECORD EXISTS.", "Response cannot be verified.");
   await sleep(500); setView("face");
@@ -1192,9 +1197,9 @@ async function runTestsV2() {
     `${pad("PERSON MISSED", K)}${missed.slice(0, COLS - K)}`,
     `${pad("", K)}UNVERIFIABLE`,
   ]);
-  await terminal("VERIFICATION FAILED.", "Please collect your receipt.");
+  await terminal("VERIFICATION FAILED.");
   await sleep(9000);
-  await terminal("THANK YOU FOR YOUR COMPLIANCE.", "Next subject, please.", true);
+  await terminal("THANK YOU FOR YOUR COMPLIANCE.");
   await sleep(5000);
   if (PARAMS.get("loop") !== "0") location.reload();   // back to the watching eye
 }
@@ -1335,8 +1340,11 @@ function capturePortrait() {
     let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
     for (const p of face) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
     const fw = (x1 - x0) * vw, fh = (y1 - y0) * vh;
-    const side = Math.max(fw, fh) * 1.9;                       // square, head and shoulders
-    const sx = ((x0 + x1) / 2) * vw - side / 2, sy = ((y0 + y1) / 2) * vh - side * 0.42;
+    // square, head and shoulders with room above the hair; never bigger than the frame and never past
+    // its edges (Kai 8 Dec: the print was cropped top and bottom)
+    const side = Math.min(Math.max(fw, fh) * 2.4, vh, vw);
+    const clamp = (v, max) => Math.max(0, Math.min(v, max));
+    const sx = clamp(((x0 + x1) / 2) * vw - side / 2, vw - side), sy = clamp(((y0 + y1) / 2) * vh - side * 0.45, vh - side);
     const px = PAPER === 58 ? 384 : PHOTO;                     // printer dots across (PHOTO = 65% of the 576-dot receipt)
     const c = document.createElement("canvas");
     c.width = c.height = px;
@@ -1516,13 +1524,13 @@ window.addEventListener("keydown", (e) => {
   if (document.activeElement === nameInput) return;
   if (e.key === "r" || e.key === "R") location.reload();
   if ((e.key === "p" || e.key === "P") && !$("receipt").hidden) printReceipt();
-  if ($("intro") && L && !["l", "L", "h", "H", "r", "R", "p", "P"].includes(e.key)) {
+  if ($("intro") && L && !["h", "H", "r", "R", "p", "P"].includes(e.key)) {
     e.preventDefault();
     if (seq) seq.press(); else $("start").click();
     return;
   }
   if (e.key === "h" || e.key === "H") $("switch").classList.toggle("off");
-  if (e.key === "l" || e.key === "L") {
+  if ((e.key === "l" || e.key === "L") && PARAMS.has("keys")) {   // look cycling only with &keys (a visitor's L must not switch the look)
     location.search = `?look=${V3 ? "light" : V2 ? "v3" : LOOK === "dark" ? "v2" : "dark"}`;   // light -> dark -> v2 -> v3 -> light
   }
 });
@@ -1632,12 +1640,12 @@ if (FILM) {
   const SHOTS = {
     1: ["PIXEL EYE · WANDERING", () => pixelEye("wander")],
     2: ["PIXEL EYE · OPEN / CLOSE", () => pixelEye("blink")],
-    3: ["ONE BIG EYE", () => camShot("eye", "VERIFYING . . . . . .")],
-    4: ["EYES · GRID 8 x 8", () => { wallMax = 8; camShot("dive", "PLEASE REMAIN STILL.", "Measuring stability."); wallNow = true; }],
-    5: ["EYES · GRID 3 x 3", () => { wallMax = 3; camShot("dive", "PLEASE REMAIN STILL.", "Measuring stability."); wallNow = true; }],
+    3: ["ONE BIG EYE", () => camShot("eye", "VERIFYING...")],
+    4: ["EYES · GRID 8 x 8", () => { wallMax = 8; camShot("dive", "PLEASE REMAIN STILL."); wallNow = true; }],
+    5: ["EYES · GRID 3 x 3", () => { wallMax = 3; camShot("dive", "PLEASE REMAIN STILL."); wallNow = true; }],
     6: ["LOADING CODE · GLITCH", () => dump(false)],
     7: ["LOADING CODE · CLEAN", () => dump(true)],
-    8: ["FACE SCAN · WITH UI", () => { camShot("face", "SMILE LIKE YOU MEAN IT."); highlight = "mouth"; }],
+    8: ["FACE SCAN · WITH UI", () => { camShot("face", "SMILE."); highlight = "mouth"; }],
     9: ["FACE SCAN · NO UI", () => camShot("face", "", "", true)],
     q: ["PLEASE STAND BY", () => { reset(); dumpEl.hidden = false; dumpEl.classList.add("standby"); dumpEl.textContent = "PLEASE STAND BY"; }],
     w: ["SO, WHAT DO YOU FEEL?", () => { reset(); terminal("SO, WHAT DO YOU FEEL?"); }],

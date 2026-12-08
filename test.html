@@ -78,7 +78,7 @@ async function lookSad() {
   busy = true;
   big.style.display = "grid";
   for (const t of ["LOOK SAD.", "3", "2", "1"]) { big.textContent = t; await sleep(t === "LOOK SAD." ? 1600 : 900); }
-  const side = Math.min(v.videoWidth, v.videoHeight) * 0.9;
+  const side = Math.min(v.videoWidth, v.videoHeight);   // the full height: nothing cut top or bottom
   const photo = ditherPhoto(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side);
   $("flash").style.transition = "none"; $("flash").style.opacity = 1;
   requestAnimationFrame(() => { $("flash").style.transition = "opacity .6s"; $("flash").style.opacity = 0; });
