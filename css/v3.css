@@ -236,8 +236,8 @@ body[data-cam="bw"] #grain2, body[data-cam="hard"] #grain2 { filter: grayscale(1
      bottom box  lines 32-34 (960-1050): air · readings (line 33) · air
    both boxes sit one line from the screen edge, two lines from the sides; the text sits one line inside them */
 body[data-swiss] .top { top: calc(var(--line) * 2); }
-body[data-swiss] .prompt { top: calc(var(--line) * 3); gap: var(--line); }
-body[data-swiss]:not([data-bands]) .screen::before { top: var(--line); height: calc(var(--line) * 4); }
+body[data-swiss] .prompt { top: calc(var(--line) * 2); gap: var(--line); }   /* 14 Dec (Kai): instruction on the header line, centred */
+body[data-swiss]:not([data-bands]) .screen::before { top: var(--line); height: calc(var(--line) * 3); }   /* 14 Dec: box 3 lines (air · header+instruction · air) */
 body[data-swiss]:not([data-bands]) .screen::after { bottom: var(--line); height: calc(var(--line) * 3); }
 /* filming page with the menu closed: no mouse cursor in the shot */
 body.film-rec, body.film-rec * { cursor: none !important; }

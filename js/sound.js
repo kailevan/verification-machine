@@ -21,7 +21,7 @@ export function createSound() {
     out.gain.value = 0;
     const lp = a.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.value = 180;
+    lp.frequency.value = 260;   // a bit brighter so small speakers (iMac) can carry it
     const o1 = a.createOscillator();
     o1.type = "sawtooth";
     o1.frequency.value = 50;
@@ -34,7 +34,7 @@ export function createSound() {
     out.connect(a.destination);
     o1.start();
     o2.start();
-    out.gain.setTargetAtTime(0.03, a.currentTime, 1.2);
+    out.gain.setTargetAtTime(0.09, a.currentTime, 1.2);   // 3x louder (Kai, 14 Dec; was 0.03)
     hum = { out, o1, o2 };
   }
 

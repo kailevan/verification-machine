@@ -1470,18 +1470,32 @@ const CAM = { video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMod
 let camPromise = null, camError = "";
 let loopStarted = false;
 
+// 14 Dec (Kai: no lag): the face model (~13 MB wasm + model + GPU set-up) starts loading the moment the page opens,
+// not after the camera, so it is ready long before the first key press
+async function loadLandmarker() {
+  const fileset = await FilesetResolver.forVisionTasks(WASM);
+  landmarker = await FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: MODEL, delegate: "GPU" },
+    runningMode: "VIDEO",
+    numFaces: 1,
+    outputFaceBlendshapes: true,
+  });
+  console.log("[preload] face model ready");
+}
+let landmarkerPromise = loadLandmarker().catch((e) => { console.warn("[preload] face model", e); landmarkerPromise = null; });
+// fonts and the sample faces too, so nothing pops in during the opening
+document.fonts?.load?.("400 20px 'IBM Plex Mono'"); document.fonts?.load?.("500 20px 'IBM Plex Mono'");
+for (const n of [1, 2, 3, 4, 6, 7, 8, 9]) { const i = new Image(); i.src = `assets/faces/f${n}.png`; }
+// keep every file of the site on this computer (sw.js): instant start in the installed app, works if the wifi drops
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
 async function initTracking(stream) {
   video.srcObject = stream;
   await video.play();
   fit();
   if (!landmarker) {
-    const fileset = await FilesetResolver.forVisionTasks(WASM);
-    landmarker = await FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: MODEL, delegate: "GPU" },
-      runningMode: "VIDEO",
-      numFaces: 1,
-      outputFaceBlendshapes: true,
-    });
+    if (landmarkerPromise) await landmarkerPromise;
+    if (!landmarker) await loadLandmarker();   // the preload failed: one more try
   }
   if (!loopStarted) { loopStarted = true; requestAnimationFrame(loop); }
 }
