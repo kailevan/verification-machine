@@ -31,7 +31,10 @@ const PARAMS = new URLSearchParams(location.search);
 // the blue V3 is THE machine: the plain link opens it (Kai 8 Dec, GitHub link as a backup)
 if (!PARAMS.has("look")) { PARAMS.set("look", "v3"); history.replaceState(null, "", "?" + PARAMS.toString().replace(/=(?=&|$)/g, "")); }
 // full screen on the first key press or click (a browser only allows it after one); ESC leaves it
-const goFull = () => { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
+// 14 Dec: the page's own fullscreen ends at every reload (each round reloads), so when the window is already full
+// screen (Ctrl+Cmd+F in the Chrome app, which survives reloads) the page leaves it alone
+const windowFull = () => innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1;
+const goFull = () => { if (!document.fullscreenElement && !windowFull() && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
 addEventListener("keydown", goFull, true);
 addEventListener("pointerdown", goFull, true);
 // V2 (group feedback, 30 Nov): the LIGHT layout in green phosphor, one big pixel font (40 columns), centred text,
