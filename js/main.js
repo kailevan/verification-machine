@@ -8,7 +8,7 @@ import { createIntro } from "./intro.js";
 import { createSound } from "./sound.js";
 import { createGrain } from "./grain.js";
 import { runDump, dumpLines } from "./dump.js";
-import { renderReceipt, printCanvas, PHOTO } from "./receipt.js";
+import { renderReceipt, printCanvas, PHOTO, connectPrinter, printerPaired } from "./receipt.js";
 import { recordKeys } from "./keystrokes.js";
 
 const WASM = new URL("../vendor/mediapipe/wasm", import.meta.url).href;
@@ -66,8 +66,16 @@ const INTRO = INTROS.includes(PARAMS.get("intro")) ? PARAMS.get("intro") : INTRO
 const PAPER = PARAMS.get("paper") === "58" ? 58 : 80;
 const RCOLS = 48, RK = 16;   // 48 characters a line (tested on the POS80, 2026-12-06), label column 16
 // auto-print only on the installation Mac (localhost); on the public link the receipt just shows on screen
-const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
-const AUTO_PRINT = PARAMS.get("print") === "1" || (LOCAL && PARAMS.get("print") !== "0");
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname) && PARAMS.get("usb") !== "1";
+let AUTO_PRINT = PARAMS.get("print") === "1" || (LOCAL && PARAMS.get("print") !== "0");
+// on the GitHub link (Chrome app on the installation iMac): prints by itself once a USB printer was picked with U
+if (!LOCAL && PARAMS.get("print") !== "0") printerPaired().then((y) => { if (y) AUTO_PRINT = true; });
+function toast(t) {
+  const el = document.createElement("div");
+  el.textContent = t;
+  el.style.cssText = "position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:999;background:#fff;color:#000;font:16px 'IBM Plex Mono',monospace;padding:8px 14px;letter-spacing:.05em";
+  document.body.appendChild(el); setTimeout(() => el.remove(), 3000);
+}
 document.documentElement.style.setProperty("--paper", PAPER === 58 ? "48mm" : "72mm");
 if (LOOK !== "current") document.body.dataset.look = LOOK;   // the old demo stays untouched
 if (V3) {
@@ -1448,7 +1456,7 @@ function showReceipt(name, restV2 = null) {
   if (AUTO_PRINT) setTimeout(printReceipt, 800);
 }
 
-// sends the receipt to the local server, which drives the thermal printer (see _serve.py)
+// sends the receipt to the thermal printer: local server on localhost, WebUSB on the GitHub link (see receipt.js)
 let lastPrint = null;
 async function printReceipt() {
   if (!lastPrint) return;
@@ -1524,6 +1532,11 @@ window.addEventListener("keydown", (e) => {
   if (document.activeElement === nameInput) return;
   if (e.key === "r" || e.key === "R") location.reload();
   if ((e.key === "p" || e.key === "P") && !$("receipt").hidden) printReceipt();
+  if (e.key === "u" || e.key === "U") {   // pick the USB receipt printer (once per computer, Chrome remembers)
+    connectPrinter().then(() => { AUTO_PRINT = PARAMS.get("print") !== "0"; toast("PRINTER CONNECTED"); },
+      (err) => toast("PRINTER: " + (err.message || err).toString().toUpperCase().slice(0, 60)));
+    return;
+  }
   if ($("intro") && L && !["h", "H", "r", "R", "p", "P"].includes(e.key)) {
     e.preventDefault();
     if (seq) seq.press(); else $("start").click();

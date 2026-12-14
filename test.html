@@ -25,11 +25,11 @@
     <p>PRINT TEST</p>
     <img id="paper" alt="">
     <p id="status">One task, then the receipt prints.</p>
-    <p class="keys">SPACE look sad + print · S print with a sample photo · P reprint</p>
+    <p class="keys">SPACE look sad + print · S print with a sample photo · P reprint · U connect USB printer (GitHub link)</p>
   </div>
 </main>
 <script type="module">
-import { renderReceipt, printCanvas, ditherPhoto, PHOTO } from "./js/receipt.js?v=2";
+import { renderReceipt, printCanvas, ditherPhoto, PHOTO, connectPrinter } from "./js/receipt.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const v = $("v"), big = $("big"), status = $("status");
@@ -68,7 +68,7 @@ async function print() {
   try {
     const r = await printCanvas(last);
     status.textContent = r.ok ? "PRINTED. Press SPACE to go again."
-      : r.status === 503 ? "PRINTER NOT FOUND. Is it on and plugged in?"
+      : r.status === 503 ? "PRINTER NOT FOUND. Is it on and plugged in?" + (location.search.includes("usb=1") || location.hostname !== "localhost" ? " Press U to pick it." : "")
       : "PRINT FAILED: " + (r.error || r.lp || r.status);
   } catch (e) { status.textContent = "PRINT FAILED: server not reachable (" + e.message + ")"; }
 }
@@ -104,6 +104,9 @@ addEventListener("keydown", (e) => {
   if (e.key === " ") { e.preventDefault(); lookSad(); }
   else if (e.key === "s" || e.key === "S") sample();
   else if (e.key === "p" || e.key === "P") print();
+  else if (e.key === "u" || e.key === "U") connectPrinter().then(
+    (u) => { status.textContent = "PRINTER CONNECTED (" + (u.dev.productName || "USB") + "). Press S to test."; },
+    (err) => { status.textContent = "PRINTER: " + (err.message || err); });
 });
 if (P.get("sample") === "1") sample();
 window.__done = () => status.textContent;

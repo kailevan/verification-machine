@@ -22,8 +22,8 @@ def escpos(blocks):
             bits = base64.b64decode(b["img"]["bits"])
             out += ESC + b"a\x01"                               # centre
             rb = w // 8
-            for y in range(0, h, 240):                          # in strips: the printer's buffer is small
-                n = min(240, h - y)
+            for y in range(0, h, 24):                           # in thin strips (24 rows): the printer garbled the first big strip (8 Dec)
+                n = min(24, h - y)
                 out += GS + b"v0\x00" + bytes([rb & 255, rb >> 8, n & 255, n >> 8]) + bits[y * rb:(y + n) * rb]
             out += b"\n" + ESC + b"a\x00"
         else:

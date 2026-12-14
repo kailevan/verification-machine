@@ -52,8 +52,8 @@ sub escpos {
       my $bits = decode_base64($b->{img}{bits});
       my $rb = int($w / 8);
       $out .= "${ESC}a\x01";                                   # centre
-      for (my $y = 0; $y < $h; $y += 240) {                    # in strips: the printer's buffer is small
-        my $n = $h - $y < 240 ? $h - $y : 240;
+      for (my $y = 0; $y < $h; $y += 24) {                     # in strips: the printer's buffer is small
+        my $n = $h - $y < 24 ? $h - $y : 24;
         $out .= "${GS}v0\x00" . pack('C4', $rb & 255, $rb >> 8, $n & 255, $n >> 8) . substr($bits, $y * $rb, $n * $rb);
       }
       $out .= "\n${ESC}a\x00";

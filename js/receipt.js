@@ -76,18 +76,91 @@ export async function renderReceipt(data) {
   return c;
 }
 
-// sends a rendered receipt to the printer; resolves with the server's answer
+// sends a rendered receipt to the printer; resolves with { status, ... }
+// localhost (AirDrop folder / Dock app): through the local server (_serve.py / serve.pl, POST /print).
+// anywhere else (the GitHub link, installed as a Chrome app): straight to the USB printer with WebUSB,
+// after it was picked once with connectPrinter() (key U). Chrome only; Safari has no WebUSB.
+// &usb=1 forces WebUSB on localhost too (to test the GitHub-link route on this Mac before pushing)
+export const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname) && new URLSearchParams(location.search).get("usb") !== "1";
+
 export async function printCanvas(c) {
   const g = c.getContext("2d"), w = c.width, h = c.height;
   const d = g.getImageData(0, 0, w, h).data, rb = w / 8, out = new Uint8Array(rb * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
     if (d[(y * w + x) * 4] < 128) out[y * rb + (x >> 3)] |= 0x80 >> (x & 7);
+  if (!LOCAL) return usbPrint(escpos(out, w, h));
   let s = ""; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode(...out.subarray(i, i + 0x8000));
   const r = await fetch("/print", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ blocks: [{ img: { w, h, bits: btoa(s) } }] }) });
   const j = await r.json().catch(() => ({}));
   console.log("[print]", r.status, j);
   return { status: r.status, ...j };
+}
+
+// the same bytes the local servers send: reset, centre, raster in 24-row strips, feed past the blade, cut
+function escpos(bits, w, h) {
+  const rb = w / 8, parts = [[0x1b, 0x40], [0x1b, 0x61, 1]];
+  for (let y = 0; y < h; y += 24) {
+    const n = Math.min(24, h - y);
+    parts.push([0x1d, 0x76, 0x30, 0, rb & 255, rb >> 8, n & 255, n >> 8], bits.subarray(y * rb, (y + n) * rb));
+  }
+  parts.push([0x0a, 0x1b, 0x61, 0, 0x1b, 0x64, 8, 0x1d, 0x56, 1]);
+  const all = new Uint8Array(parts.reduce((a, p) => a + p.length, 0));
+  let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  return all;
+}
+
+// ---------- WebUSB ----------
+let usb = null;   // { dev, iface, ep }
+
+export const hasUSB = () => !!navigator.usb;
+
+// has a printer been picked on this computer before? (Chrome remembers it per site)
+export async function printerPaired() {
+  if (!navigator.usb) return false;
+  return (await navigator.usb.getDevices()).length > 0;
+}
+
+// must run inside a click / key press: Chrome shows its device picker
+export async function connectPrinter() {
+  if (!navigator.usb) throw new Error("WebUSB needs Chrome");
+  const dev = await navigator.usb.requestDevice({ filters: [] });
+  usb = null;
+  return openPrinter(dev);
+}
+
+async function openPrinter(dev) {
+  if (!dev.opened) await dev.open();
+  if (!dev.configuration) await dev.selectConfiguration(1);
+  for (const iface of dev.configuration.interfaces) {
+    for (const alt of iface.alternates) {
+      const ep = alt.endpoints.find((e) => e.direction === "out" && e.type === "bulk");
+      if (!ep) continue;
+      if (!iface.claimed) await dev.claimInterface(iface.interfaceNumber);
+      if (alt.alternateSetting) await dev.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting);
+      usb = { dev, iface: iface.interfaceNumber, ep: ep.endpointNumber };
+      console.log("[usb] printer ready:", dev.productName || dev.productId);
+      return usb;
+    }
+  }
+  throw new Error("no USB printer output found on " + (dev.productName || "device"));
+}
+
+async function usbPrint(bytes) {
+  try {
+    if (!usb || !usb.dev.opened) {
+      const devs = navigator.usb ? await navigator.usb.getDevices() : [];
+      if (!devs.length) { console.warn("[usb] no printer picked yet: press U"); return { status: 503, error: "no printer: press U" }; }
+      await openPrinter(devs[0]);
+    }
+    for (let i = 0; i < bytes.length; i += 16384) await usb.dev.transferOut(usb.ep, bytes.subarray(i, i + 16384));
+    console.log("[usb] printed", bytes.length, "bytes");
+    return { status: 200, ok: true, bytes: bytes.length };
+  } catch (e) {
+    console.warn("[usb] print failed", e);
+    usb = null;   // re-open next time (unplugged / replugged)
+    return { status: 500, error: String(e.message || e) };
+  }
 }
 
 // a camera (or any image) -> square, greyscale, contrast, Atkinson-dithered dataURL at PHOTO dots
