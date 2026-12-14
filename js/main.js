@@ -34,7 +34,9 @@ if (!PARAMS.has("look")) { PARAMS.set("look", "v3"); history.replaceState(null, 
 // 14 Dec: the page's own fullscreen ends at every reload (each round reloads), so when the window is already full
 // screen (Ctrl+Cmd+F in the Chrome app, which survives reloads) the page leaves it alone
 const windowFull = () => innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1;
-const goFull = () => { if (!document.fullscreenElement && !windowFull() && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
+// in the frame (index.html holds machine.html), the OUTER page goes fullscreen, so restarting a round never ends it
+const TOPDOC = (() => { try { return window.top !== window ? window.top.document : document; } catch { return document; } })();
+const goFull = () => { if (!TOPDOC.fullscreenElement && !windowFull() && TOPDOC.documentElement.requestFullscreen) TOPDOC.documentElement.requestFullscreen().catch(() => {}); };
 addEventListener("keydown", goFull, true);
 addEventListener("pointerdown", goFull, true);
 // V2 (group feedback, 30 Nov): the LIGHT layout in green phosphor, one big pixel font (40 columns), centred text,

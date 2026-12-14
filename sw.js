@@ -3,9 +3,9 @@
 // - The big files that never change (vendor/, assets/) always come from this computer: instant.
 // - The code (html, js, css) is checked online first so a fix pushed to GitHub arrives with Cmd+R;
 //   if the internet is down the saved copy is used, so the machine still runs.
-const CACHE = "vm-1";
+const CACHE = "vm-2";
 const FILES = [
-  "./", "index.html", "test.html",
+  "./", "index.html", "machine.html", "test.html",
   "css/style.css", "css/v2.css", "css/v3.css",
   "js/main.js", "js/receipt.js", "js/sound.js", "js/intro.js", "js/dump.js", "js/grain.js", "js/keystrokes.js",
   "vendor/fonts/fonts.css",
